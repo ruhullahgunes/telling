@@ -1,0 +1,260 @@
+:root {
+  --groen: #14532d;
+  --groen-licht: #dcfce7;
+  --inkt: #111827;
+  --grijs: #6b7280;
+  --rand: #e5e7eb;
+  --vlak: #f9fafb;
+  --rood: #b91c1c;
+  --rood-licht: #fee2e2;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--inkt);
+  font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body.camera-open {
+  overflow: hidden;
+}
+
+.pagina {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(2rem + env(safe-area-inset-bottom));
+}
+
+h1 {
+  margin: 0 0 0.25rem;
+  font-size: 1.6rem;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.uitleg {
+  margin: 0 0 1rem;
+  color: var(--grijs);
+}
+
+.knop {
+  appearance: none;
+  border: 0;
+  border-radius: 0.9rem;
+  background: var(--groen);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.knop:active {
+  filter: brightness(0.9);
+}
+
+.knop.groot {
+  display: block;
+  width: 100%;
+  padding: 1.4rem 1rem;
+  font-size: 1.5rem;
+}
+
+.knop.klein {
+  padding: 0.6rem 1rem;
+  font-size: 0.95rem;
+}
+
+.melding {
+  margin: 1rem 0 0;
+  padding: 0.8rem 1rem;
+  border-radius: 0.7rem;
+  background: var(--rood-licht);
+  color: var(--rood);
+}
+
+.uitslag {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 0.9rem;
+  background: var(--groen-licht);
+  text-align: center;
+}
+
+.uitslag-kop {
+  margin: 0;
+  color: var(--groen);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.uitslag-code {
+  margin: 0.2rem 0;
+  font-size: 1.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.uitslag-info {
+  margin: 0;
+  color: var(--groen);
+}
+
+.blok {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--rand);
+}
+
+.teller {
+  display: inline-block;
+  min-width: 1.6rem;
+  padding: 0 0.45rem;
+  border-radius: 1rem;
+  background: var(--inkt);
+  color: #fff;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.lijst {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lijst li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rand);
+}
+
+.lijst-code {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lijst-info,
+.stil {
+  color: var(--grijs);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.stil {
+  margin: 0;
+  white-space: normal;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.tech {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border-radius: 0.6rem;
+  background: var(--vlak);
+  font: 0.78rem/1.5 ui-monospace, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+/* Camera: vult het hele scherm, met een kader in het midden. */
+
+.camera {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #000;
+}
+
+.camera[hidden] {
+  display: none;
+}
+
+.camera video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kader {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  width: min(88vw, 30rem);
+  height: min(34vw, 11.5rem);
+  transform: translate(-50%, -50%);
+  border: 3px solid #fff;
+  border-radius: 0.9rem;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5);
+}
+
+.camera-hint {
+  position: absolute;
+  top: calc(38% + min(17vw, 5.75rem) + 0.9rem);
+  left: 0;
+  right: 0;
+  margin: 0;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+.camera-balk {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+}
+
+.knop.rond {
+  min-width: 4.2rem;
+  height: 3.6rem;
+  padding: 0 1rem;
+  border-radius: 2rem;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--inkt);
+  font-size: 1.05rem;
+}
+
+.knop.rond.breed {
+  min-width: 8rem;
+}
+
+.knop.rond.aan {
+  background: #fde047;
+}
+
+.knop.rond[hidden] {
+  display: none;
+}

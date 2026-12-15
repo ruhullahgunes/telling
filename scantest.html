@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#14532d">
+  <title>Scantest</title>
+  <link rel="stylesheet" href="css/basis.css">
+</head>
+<body>
+  <main class="pagina">
+    <h1>Scantest</h1>
+    <p class="uitleg">Druk op <strong>Scannen</strong> en houd de barcode in het kader. Houd de telefoon ongeveer 20 cm van het product.</p>
+
+    <button id="scan" class="knop groot" type="button">Scannen</button>
+    <p id="melding" class="melding" role="alert" hidden></p>
+
+    <section id="uitslag" class="uitslag" hidden aria-live="polite">
+      <p class="uitslag-kop">Gelezen</p>
+      <p id="uitslag-code" class="uitslag-code"></p>
+      <p id="uitslag-info" class="uitslag-info"></p>
+    </section>
+
+    <section class="blok">
+      <h2>Gelezen barcodes <span id="teller" class="teller">0</span></h2>
+      <ol id="lijst" class="lijst"></ol>
+      <p id="leeg" class="stil">Nog niets gescand.</p>
+    </section>
+
+    <details class="blok">
+      <summary>Technische gegevens</summary>
+      <pre id="tech" class="tech">Nog geen camera geopend.</pre>
+      <button id="kopieer" class="knop klein" type="button">Kopieer gegevens</button>
+    </details>
+  </main>
+
+  <div id="camera" class="camera" hidden>
+    <video id="beeld" autoplay playsinline muted></video>
+    <div id="kader" class="kader"></div>
+    <p class="camera-hint">Barcode in het kader</p>
+    <div class="camera-balk">
+      <button id="zoom" class="knop rond" type="button" hidden>2×</button>
+      <button id="sluit" class="knop rond breed" type="button">Sluiten</button>
+      <button id="lamp" class="knop rond" type="button" hidden>Lamp</button>
+    </div>
+  </div>
+
+  <script src="vendor/zxing/zxing-reader.js"></script>
+  <script type="module" src="js/scantest.js"></script>
+</body>
+</html>
