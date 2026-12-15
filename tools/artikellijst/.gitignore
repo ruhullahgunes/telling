@@ -1,0 +1,4 @@
+# Geen gegevens in de repository: artikellijsten en exports blijven hierbuiten.
+*.json
+*.csv
+*.xlsx
