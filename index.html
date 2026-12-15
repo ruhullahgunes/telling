@@ -2,17 +2,189 @@
 <html lang="nl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#14532d">
+  <meta name="apple-mobile-web-app-title" content="Telling">
   <title>Voorraadtelling</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icoon-192.png">
+  <link rel="apple-touch-icon" href="icons/icoon-180.png">
   <link rel="stylesheet" href="css/basis.css">
+  <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-  <main class="pagina">
-    <h1>Voorraadtelling</h1>
-    <p class="uitleg">De app is in opbouw. De scantest werkt al.</p>
-    <a class="knop groot" href="scantest.html" style="text-align:center;text-decoration:none">Naar de scantest</a>
-  </main>
+<body class="app">
+
+  <!-- 1. Taal kiezen -->
+  <section id="s-taal" class="scherm" hidden>
+    <div class="midden">
+      <p class="wereld" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3.2 3 15.8 0 19M12 2.5c-3 3.2-3 15.8 0 19"/></svg>
+      </p>
+      <div id="talen" class="talen"></div>
+    </div>
+  </section>
+
+  <!-- 2. Naam -->
+  <section id="s-naam" class="scherm" hidden>
+    <form id="naam-form" class="midden" autocomplete="off">
+      <h1 id="naam-kop" data-t="naam.titel"></h1>
+      <p class="uitleg" data-t="naam.hint"></p>
+      <input id="naam" class="veld" type="text" maxlength="40" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-labelledby="naam-kop">
+      <button class="knop groot" type="submit" data-t="verder"></button>
+    </form>
+  </section>
+
+  <!-- 3. Uitleg -->
+  <section id="s-uitleg" class="scherm" hidden>
+    <div class="rol">
+      <h1 data-t="uitleg.titel"></h1>
+      <p class="doel" data-t="uitleg.doel"></p>
+      <ol class="stappen">
+        <li data-t="uitleg.1"></li>
+        <li data-t="uitleg.2"></li>
+        <li data-t="uitleg.3"></li>
+        <li data-t="uitleg.4"></li>
+      </ol>
+    </div>
+    <footer class="voet"><button id="begin" class="knop groot" type="button" data-t="begin"></button></footer>
+  </section>
+
+  <!-- 4. Start: de scanknop -->
+  <section id="s-start" class="scherm" hidden>
+    <header class="kop">
+      <button id="menu-knop" class="kop-knop" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <span id="kop-naam" dir="auto"></span>
+      </button>
+      <button id="lijst-knop" class="kop-knop lijstknop" type="button"><span data-t="lijst"></span> <span id="lijst-teller" class="teller">0</span></button>
+    </header>
+    <div id="wachtrij" class="band" hidden>
+      <span id="wachtrij-tekst"></span>
+      <button id="wachtrij-knop" class="knop klein" type="button" data-t="nu.versturen"></button>
+    </div>
+    <div id="laadstatus" class="band" hidden>
+      <span id="laad-tekst"></span>
+      <button id="laad-knop" class="knop klein" type="button" data-t="opnieuw.proberen" hidden></button>
+    </div>
+    <p id="melding" class="melding" role="alert" hidden></p>
+    <div class="midden">
+      <button id="scan" class="knop reus" type="button">
+        <svg viewBox="0 0 48 32" width="96" height="64" fill="currentColor" aria-hidden="true"><path d="M2 2h3v28H2zM8 2h1.5v28H8zM12 2h4v28h-4zM18.5 2h1.5v28h-1.5zM22 2h3v28h-3zM27.5 2h1.5v28h-1.5zM31 2h4v28h-4zM37 2h1.5v28H37zM41 2h1.5v28H41zM44 2h2v28h-2z"/></svg>
+        <span data-t="scan"></span>
+      </button>
+      <button id="intikken" class="link" type="button" data-t="intikken"></button>
+    </div>
+  </section>
+
+  <!-- 5. De lijst -->
+  <section id="s-lijst" class="scherm" hidden>
+    <header class="kop">
+      <button id="lijst-terug" class="kop-knop" type="button"><span class="pijl" aria-hidden="true">‹</span> <span data-t="terug"></span></button>
+      <h1 id="lijst-titel" class="kop-titel"></h1>
+    </header>
+    <div class="rol">
+      <ul id="regels" class="regels"></ul>
+      <p id="lijst-leeg" class="stil" data-t="lijst.leeg"></p>
+    </div>
+    <footer class="voet"><button id="akkoord" class="knop groot" type="button" data-t="akkoord"></button></footer>
+  </section>
+
+  <!-- 6. Ingestuurd -->
+  <section id="s-klaar" class="scherm" hidden>
+    <div class="midden">
+      <p id="klaar-teken" class="vink" aria-hidden="true">✓</p>
+      <h1 id="klaar-titel"></h1>
+      <p id="klaar-tekst" class="uitleg"></p>
+      <button id="nieuwe-lijst" class="knop groot" type="button" data-t="nieuwe.lijst"></button>
+    </div>
+  </section>
+
+  <!-- Instellingen -->
+  <section id="s-menu" class="scherm" hidden>
+    <header class="kop">
+      <button id="menu-terug" class="kop-knop" type="button"><span class="pijl" aria-hidden="true">‹</span> <span data-t="terug"></span></button>
+      <h1 class="kop-titel" data-t="menu.titel"></h1>
+    </header>
+    <div class="rol">
+      <button id="menu-taal" class="rij" type="button"><span data-t="menu.taal"></span><span id="menu-taal-nu" class="rij-info"></span></button>
+      <button id="menu-naam" class="rij" type="button"><span data-t="menu.naam"></span><span id="menu-naam-nu" class="rij-info" dir="auto"></span></button>
+      <button id="menu-uitleg" class="rij" type="button"><span data-t="menu.uitleg"></span></button>
+      <button id="menu-artikelen" class="rij" type="button"><span data-t="menu.artikelen"></span><span id="menu-artikelen-nu" class="rij-info"></span></button>
+      <p id="menu-verzonden" class="stil"></p>
+      <p id="menu-versie" class="stil" dir="ltr"></p>
+    </div>
+  </section>
+
+  <!-- Camera: vult het hele scherm -->
+  <div id="camera" class="camera" hidden>
+    <video id="beeld" autoplay playsinline muted></video>
+    <div id="kader" class="kader"></div>
+    <p class="camera-hint" data-t="kader.hint"></p>
+    <div id="flits" class="flits" hidden><p id="flits-tekst" class="flits-tekst" dir="auto"></p></div>
+    <div class="camera-top">
+      <button id="cam-klaar" class="knop rond" type="button" data-t="klaar"></button>
+      <button id="cam-lijst" class="knop rond" type="button"><span data-t="lijst"></span> <span id="cam-teller" class="teller">0</span></button>
+    </div>
+    <div class="camera-balk">
+      <button id="zoom" class="knop rond" type="button" hidden>2×</button>
+      <button id="cam-intikken" class="knop rond breed" type="button" data-t="intikken"></button>
+      <button id="lamp" class="knop rond" type="button" hidden aria-label="Lamp">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M8 2h8v3l-2 3v12a2 2 0 0 1-4 0V8L8 5z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Blad met cijfertoetsen: aantal intikken of barcode intikken -->
+  <div id="blad" class="blad" hidden>
+    <div class="blad-inhoud">
+      <div class="blad-boven">
+        <p id="blad-kop" class="blad-kop"></p>
+        <button id="blad-sluit" class="blad-sluit" type="button"><span data-t="annuleren"></span></button>
+      </div>
+      <p id="blad-naam" class="blad-naam" dir="ltr"></p>
+      <p id="blad-sub" class="blad-sub" dir="ltr"></p>
+      <p id="blad-tekst" class="blad-tekst"></p>
+      <div id="blad-keuze" class="keuze" hidden></div>
+      <div id="blad-invoer">
+        <div id="blad-al" class="al" hidden>
+          <p id="al-tekst" class="al-tekst"></p>
+          <div class="schakel">
+            <button id="erbij" type="button" data-t="erbij"></button>
+            <button id="vervang" type="button" data-t="vervangen"></button>
+          </div>
+        </div>
+        <div class="invoer" dir="ltr">
+          <output id="getal" class="getal"></output>
+        </div>
+        <p id="wordt" class="wordt"></p>
+        <div id="toetsen" class="toetsen" dir="ltr">
+          <button type="button" data-c="1">1</button><button type="button" data-c="2">2</button><button type="button" data-c="3">3</button>
+          <button type="button" data-c="4">4</button><button type="button" data-c="5">5</button><button type="button" data-c="6">6</button>
+          <button type="button" data-c="7">7</button><button type="button" data-c="8">8</button><button type="button" data-c="9">9</button>
+          <button type="button" data-c="wis" class="toets-wis" aria-label="Wissen">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12zM12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>
+          </button>
+          <button type="button" data-c="0">0</button>
+          <button type="button" id="toets-ok" data-c="ok" class="toets-ok"></button>
+        </div>
+        <button id="blad-extra" class="link" type="button" hidden></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vraag met ja en nee -->
+  <div id="dialoog" class="dialoog" hidden>
+    <div class="dialoog-vak" role="alertdialog" aria-modal="true">
+      <p id="dialoog-tekst" class="dialoog-tekst"></p>
+      <div class="dialoog-knoppen">
+        <button id="dialoog-nee" class="knop grijs" type="button"></button>
+        <button id="dialoog-ja" class="knop" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/zxing/zxing-reader.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>

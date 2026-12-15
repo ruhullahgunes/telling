@@ -4,29 +4,54 @@ Webapp om tijdens een voorraadtelling met de camera van een telefoon barcodes
 te scannen en aantallen in te tikken. De app wordt geopend via een link; er is
 geen app-store nodig.
 
-## Stand van zaken
+## Hoe het werkt
 
-- `scantest.html`: testpagina die alleen scant en laat zien wat er gelezen is.
-  Bedoeld om op echte telefoons te proberen of scannen goed gaat.
-- `index.html`: tijdelijke startpagina. Hier komt de app zelf.
+1. Taal kiezen (Nederlands, English, Türkçe, العربية, فارسی, پښتو), naam
+   invullen, korte uitleg.
+2. Op **Scannen** drukken en de barcode in het kader houden.
+3. Aantal intikken. De camera blijft open voor het volgende product.
+   - Een product dat al geteld is: erbij optellen of vervangen.
+   - Een barcode die niet in de artikellijst staat: toch tellen; die komt
+     apart op het tabblad *Onbekend*.
+4. De lijst nakijken (aantallen wijzigen, regels weghalen) en op **Akkoord en
+   insturen** drukken.
+5. De telling komt als Excel-bestand in Google Drive, en alle regels komen
+   onder elkaar in één spreadsheet.
+
+Alles wat geteld is staat direct op de telefoon. Valt de verbinding weg, dan
+werkt de app door en wordt de lijst verstuurd zodra er weer internet is.
 
 ## Indeling
 
 | Map of bestand | Inhoud |
 |---|---|
+| `index.html`, `css/app.css` | De schermen van de app |
+| `js/app.js` | De logica: schermen, lijst, insturen |
 | `js/scanner.js` | Camera openen en barcodes lezen (EAN-13, EAN-8, UPC, ITF-14, Code 128) |
-| `js/scantest.js` | Logica van de testpagina |
-| `css/basis.css` | Opmaak |
+| `js/artikelen.js` | Artikellijst en opzoeken van een barcode |
+| `js/teksten.js` | Alle teksten in zes talen |
+| `js/opslag.js` | Bewaren op de telefoon |
+| `js/xlsx.js` | Excel-bestand maken |
+| `js/config.js` | Adres van de ontvanger in Google |
+| `sw.js` | Zorgt dat de app ook zonder verbinding opent |
+| `apps-script/` | Het script dat in Google de tellingen ontvangt, met uitleg |
 | `vendor/zxing/` | ZXing als WebAssembly, voor telefoons zonder ingebouwde barcodescanner |
-| `tools/scantest/` | Automatische test met een nagebootste camera |
+| `scantest.html` | Testpagina die alleen scant |
+| `tools/artikellijst/` | Maakt de artikellijst voor de app uit een export van de kassa |
+| `tools/apptest/`, `tools/scantest/` | Automatische tests |
 
 Er is geen bouwstap: de bestanden worden rechtstreeks geserveerd.
+
+## Koppelen met Google Drive
+
+Zie [`apps-script/LEESMIJ.md`](apps-script/LEESMIJ.md). Het adres dat daar
+uitkomt, komt in `js/config.js`.
 
 ## Lokaal proberen
 
 ```bash
 python3 -m http.server 8000
-# open http://localhost:8000/scantest.html
+# open http://localhost:8000/
 ```
 
 De camera werkt alleen via `https://` of `localhost`.
@@ -34,13 +59,15 @@ De camera werkt alleen via `https://` of `localhost`.
 ## Testen
 
 ```bash
-cd tools/scantest
-node test_scan.js
+node tools/apptest/test_app.js     # de hele app, van taal kiezen tot en met Drive
+node tools/scantest/test_scan.js   # alleen het lezen van barcodes
 ```
 
-De test maakt nep-camerabeelden met streepjescodes en controleert in een echte
-browser (Playwright, Chromium) dat ze goed gelezen worden, en dat een
-streepjescode met een fout controlecijfer wordt geweigerd.
+De tests draaien in een echte browser (Playwright, Chromium) met een
+nagebootste camera. De app-test voert het echte script uit `apps-script/` uit
+tegen nagebootste Google-diensten en controleert wat er in de spreadsheet en
+in het Excel-bestand terechtkomt. Nodig: Node met Playwright, Python met
+Pillow en openpyxl.
 
 ## Gegevens
 

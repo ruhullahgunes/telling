@@ -74,6 +74,16 @@ async function maakDetector(voorkeur) {
   return { detector: zxingDetector(), motor: 'zxing' };
 }
 
+// Laadt de scanner alvast, zodat de eerste scan niet hoeft te wachten.
+export async function warmOp() {
+  try {
+    const { motor } = await maakDetector();
+    if (motor === 'zxing') await zxingKlaar;
+  } catch {
+    // dan laadt hij bij de eerste scan
+  }
+}
+
 // Controlecijfer van EAN-8, UPC-A, EAN-13 en ITF-14 (GTIN).
 export function gtinKlopt(cijfers) {
   if (!/^\d+$/.test(cijfers) || ![8, 12, 13, 14].includes(cijfers.length)) return false;
