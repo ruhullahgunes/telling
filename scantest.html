@@ -11,7 +11,7 @@
 <body>
   <main class="pagina">
     <h1>Scantest</h1>
-    <p class="uitleg">Druk op <strong>Scannen</strong> en houd de barcode in het kader. Houd de telefoon ongeveer 20 cm van het product.</p>
+    <p class="uitleg">Druk op <strong>Scannen</strong> en houd de barcode in het kader, op ongeveer 20 cm. De camera blijft open: scan het ene product na het andere en druk op <strong>Klaar</strong> als je stopt.</p>
 
     <button id="scan" class="knop groot" type="button">Scannen</button>
     <p id="melding" class="melding" role="alert" hidden></p>
@@ -39,9 +39,13 @@
     <video id="beeld" autoplay playsinline muted></video>
     <div id="kader" class="kader"></div>
     <p class="camera-hint">Barcode in het kader</p>
+    <div id="flits" class="flits" hidden>
+      <p id="flits-code" class="flits-code"></p>
+      <p id="flits-info" class="flits-info"></p>
+    </div>
     <div class="camera-balk">
       <button id="zoom" class="knop rond" type="button" hidden>2×</button>
-      <button id="sluit" class="knop rond breed" type="button">Sluiten</button>
+      <button id="sluit" class="knop rond breed" type="button">Klaar</button>
       <button id="lamp" class="knop rond" type="button" hidden>Lamp</button>
     </div>
   </div>

@@ -8,9 +8,15 @@
 const FORMATEN = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128'];
 const NODIG = ['ean_13', 'ean_8', 'upc_a', 'itf', 'code_128'];
 
-// Een barcode telt pas als hij een paar keer achter elkaar hetzelfde is gelezen.
+// Een barcode telt pas als hij binnen korte tijd twee keer hetzelfde is gelezen.
+// Een onscherp beeld ertussen geeft niet: dat telt gewoon niet mee.
 const BEVESTIGINGEN = 2;
-const PAUZE_MS = 60;
+const VENSTER_MS = 1500;
+
+// Na een gelezen barcode ligt hetzelfde product nog voor de camera. Die
+// barcode telt pas opnieuw als hij even uit beeld is geweest, of na lange tijd.
+const UIT_BEELD_MS = 700;
+const ZELFDE_NA_MS = 5000;
 
 // Instellingen voor ZXing. minLineCount: zoveel lijnen door de streepjescode
 // moeten hetzelfde opleveren; dat houdt verkeerd gelezen cijfers tegen.
@@ -110,12 +116,18 @@ export async function startScanner({ video, kader, onGelezen, motor: voorkeur })
   const doek = document.createElement('canvas');
   const ctx = doek.getContext('2d', { willReadFrequently: true });
 
-  let actief = true;
-  let vorige = null;
-  let aantalGelijk = 0;
-  let beelden = 0;
+  let gestopt = false;
+  let actief = true; // false = camera blijft aan, maar er wordt niet gelezen
+  let bezig = false;
+  let venster = [];
   let laatsteFout = null;
-  const begin = performance.now();
+  let begin = performance.now();
+  let beelden = 0;
+  let metLezing = 0;
+  let leesTijd = 0;
+  let zoomNu = null;
+  // De vorige geaccepteerde barcode, om hem niet meteen nog eens te melden.
+  let vorige = null; // { waarde, sinds, laatstGezien }
 
   // Rekent het kader op het scherm om naar pixels in het camerabeeld
   // (de video vult het scherm met object-fit: cover).
@@ -135,14 +147,25 @@ export async function startScanner({ video, kader, onGelezen, motor: voorkeur })
     return b > 0 && h > 0 ? { x, y, b, h } : null;
   }
 
-  async function ronde() {
-    if (!actief) return;
+  // Mag deze barcode (weer) gemeld worden?
+  function magMelden(waarde, nu) {
+    if (!vorige || vorige.waarde !== waarde) return true;
+    const uitBeeld = nu - vorige.laatstGezien > UIT_BEELD_MS;
+    const langGeleden = nu - vorige.sinds > ZELFDE_NA_MS;
+    vorige.laatstGezien = nu;
+    return uitBeeld || langGeleden;
+  }
+
+  async function verwerkBeeld() {
+    if (gestopt || !actief || bezig) return;
     const u = video.readyState >= 2 ? uitsnede() : null;
-    if (u) {
+    if (!u) return;
+    bezig = true;
+    try {
       doek.width = u.b;
       doek.height = u.h;
       ctx.drawImage(video, u.x, u.y, u.b, u.h, 0, 0, u.b, u.h);
-      beelden++;
+      const t0 = performance.now();
       let codes = [];
       try {
         codes = await detector.detect(doek);
@@ -154,24 +177,49 @@ export async function startScanner({ video, kader, onGelezen, motor: voorkeur })
           motor = 'zxing';
         }
       }
-      if (!actief) return;
-      const goed = codes.map(bruikbaar).filter(Boolean);
-      const eerste = goed[0];
-      if (eerste && vorige && eerste.waarde === vorige.waarde && eerste.soort === vorige.soort) {
-        aantalGelijk++;
-      } else {
-        aantalGelijk = eerste ? 1 : 0;
-      }
-      vorige = eerste || null;
-      if (eerste && aantalGelijk >= BEVESTIGINGEN) {
-        actief = false;
-        onGelezen({ ...eerste, motor, duurMs: Math.round(performance.now() - begin), beelden });
+      const nu = performance.now();
+      beelden++;
+      leesTijd += nu - t0;
+      if (gestopt || !actief) return;
+
+      const gelezen = codes.map(bruikbaar).filter(Boolean)[0];
+      if (!gelezen) return;
+      metLezing++;
+      if (!magMelden(gelezen.waarde, nu)) {
+        venster = [];
         return;
       }
+      venster = venster.filter((v) => nu - v.t < VENSTER_MS);
+      if (venster.some((v) => v.waarde !== gelezen.waarde || v.soort !== gelezen.soort)) venster = [];
+      venster.push({ ...gelezen, t: nu });
+      if (venster.length >= BEVESTIGINGEN) {
+        actief = false;
+        venster = [];
+        vorige = { waarde: gelezen.waarde, sinds: nu, laatstGezien: nu };
+        onGelezen({
+          ...gelezen,
+          motor,
+          duurMs: Math.round(nu - begin),
+          beelden,
+          metLezing,
+          msPerBeeld: Math.round(leesTijd / beelden),
+          zoom: zoomNu,
+        });
+      }
+    } finally {
+      bezig = false;
     }
-    setTimeout(ronde, PAUZE_MS);
   }
-  ronde();
+
+  // Elk nieuw camerabeeld één keer bekijken.
+  const perBeeld = typeof video.requestVideoFrameCallback === 'function';
+  function lus() {
+    if (gestopt) return;
+    verwerkBeeld();
+    if (perBeeld) video.requestVideoFrameCallback(lus);
+    else setTimeout(lus, 40);
+  }
+  lus();
 
   async function zetOptie(naam, waarde) {
     try {
@@ -189,26 +237,62 @@ export async function startScanner({ video, kader, onGelezen, motor: voorkeur })
     kanLamp: Boolean(kanWat.torch),
     zoomBereik: kanWat.zoom ? { min: kanWat.zoom.min, max: kanWat.zoom.max } : null,
     zetLamp: (aan) => zetOptie('torch', Boolean(aan)),
-    zetZoom: (factor) =>
-      kanWat.zoom ? zetOptie('zoom', Math.min(kanWat.zoom.max, Math.max(kanWat.zoom.min, factor))) : Promise.resolve(false),
+    async zetZoom(factor) {
+      if (!kanWat.zoom) return false;
+      const doel = Math.min(kanWat.zoom.max, Math.max(kanWat.zoom.min, factor));
+      const gelukt = await zetOptie('zoom', doel);
+      if (gelukt) zoomNu = doel;
+      return gelukt;
+    },
+    // Camera blijft aan, maar er wordt niet gelezen (bijvoorbeeld tijdens het intikken van een aantal).
+    pauzeer() {
+      actief = false;
+      venster = [];
+    },
+    hervat() {
+      if (gestopt) return;
+      venster = [];
+      begin = performance.now();
+      beelden = 0;
+      metLezing = 0;
+      leesTijd = 0;
+      if (vorige) vorige.laatstGezien = begin;
+      actief = true;
+    },
+    // Laat dezelfde barcode meteen weer toe (bijvoorbeeld na "opnieuw scannen").
+    vergeetVorige() {
+      vorige = null;
+    },
     gegevens() {
       const s = track.getSettings?.() ?? {};
       return {
         motor,
         camera: track.label || 'onbekend',
         beeld: `${video.videoWidth}x${video.videoHeight}`,
-        zoom: kanWat.zoom ? `${kanWat.zoom.min}–${kanWat.zoom.max} (nu ${s.zoom ?? '?'})` : 'niet instelbaar',
+        zoom: kanWat.zoom ? `${kanWat.zoom.min}–${kanWat.zoom.max} (nu ${s.zoom ?? zoomNu ?? '?'})` : 'niet instelbaar',
         lamp: kanWat.torch ? 'ja' : 'nee',
         scherpstellen: (kanWat.focusMode || []).join(', ') || 'onbekend',
+        perBeeld,
         laatsteFout,
       };
     },
     stop() {
+      gestopt = true;
       actief = false;
       stream.getTracks().forEach((t) => t.stop());
       video.srcObject = null;
     },
   };
+}
+
+// Wat de browser zelf aan barcodescanner heeft (alleen voor de testpagina).
+export async function ingebouwdeScanner() {
+  if (!('BarcodeDetector' in window)) return 'nee';
+  try {
+    return 'ja: ' + (await window.BarcodeDetector.getSupportedFormats()).join(', ');
+  } catch (fout) {
+    return 'ja, maar geeft een fout: ' + (fout?.message || fout);
+  }
 }
 
 // Kort piepje als bevestiging. De AudioContext moet na een tik van de

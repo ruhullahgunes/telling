@@ -26,7 +26,7 @@ function video(soort, code, naam, module, vaag) {
   return uit;
 }
 
-async function proef(naam, bestand, viewport, verwacht) {
+async function proef(naam, bestand, viewport, verwacht, opties = {}) {
   const browser = await chromium.launch({
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${bestand}`],
   });
@@ -47,9 +47,20 @@ async function proef(naam, bestand, viewport, verwacht) {
   } catch {
     // niets gelezen
   }
+  // De camera blijft open. Dezelfde barcode ligt nog in beeld en mag niet
+  // meteen nog eens geteld worden, pas na een paar seconden.
+  let herhaling = true;
+  if (opties.herhaling) {
+    await page.waitForTimeout(3000);
+    const na3 = Number(await page.textContent('#teller'));
+    await page.waitForTimeout(4500);
+    const na7 = Number(await page.textContent('#teller'));
+    herhaling = na3 === 1 && na7 === 2;
+    console.log(`     zelfde barcode in beeld: na 3 s ${na3}x geteld, na 7,5 s ${na7}x`);
+  }
   await browser.close();
 
-  const goed = gelezen === verwacht && fouten.length === 0 && extern.length === 0;
+  const goed = gelezen === verwacht && herhaling && fouten.length === 0 && extern.length === 0;
   console.log(`${goed ? 'OK  ' : 'FOUT'} ${naam}: gelezen=${gelezen}, verwacht=${verwacht}, fouten=${fouten.length}, externe verzoeken=${extern.length}`);
   if (!goed) console.log('    ', fouten.concat(extern).slice(0, 5));
   return goed;
@@ -60,7 +71,7 @@ async function proef(naam, bestand, viewport, verwacht) {
   const liggend = { width: 844, height: 390 };
   const staand = { width: 390, height: 844 };
   const uitslagen = [
-    await proef('EAN-13', video('ean13', '8690576029004', 'ean13.mjpeg', 4, 0.6), liggend, '8690576029004'),
+    await proef('EAN-13', video('ean13', '8690576029004', 'ean13.mjpeg', 4, 0.6), liggend, '8690576029004', { herhaling: true }),
     await proef('EAN-8', video('ean8', '90453533', 'ean8.mjpeg', 5, 0.6), liggend, '90453533'),
     await proef('ITF-14 (doos)', video('itf', '18690576029001', 'itf.mjpeg', 3, 0.5), liggend, '18690576029001'),
     await proef('EAN-13 klein, telefoon staand', video('ean13', '8690576029004', 'klein.mjpeg', 2, 0.9), staand, '8690576029004'),

@@ -258,3 +258,32 @@ summary {
 .knop.rond[hidden] {
   display: none;
 }
+
+.flits {
+  position: absolute;
+  top: calc(1rem + env(safe-area-inset-top));
+  left: 1rem;
+  right: 1rem;
+  padding: 0.8rem 1rem;
+  border-radius: 0.9rem;
+  background: #16a34a;
+  color: #fff;
+  text-align: center;
+}
+
+.flits[hidden] {
+  display: none;
+}
+
+.flits-code {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.flits-info {
+  margin: 0;
+  font-size: 0.95rem;
+}

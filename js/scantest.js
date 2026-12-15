@@ -1,7 +1,7 @@
 // Testpagina: alleen scannen en laten zien wat er gelezen is.
 // Bedoeld om in de winkel te proberen of scannen op een telefoon goed gaat.
 
-import { startScanner, maakGeluidKlaar, piep, SOORT_NAAM } from './scanner.js';
+import { startScanner, ingebouwdeScanner, maakGeluidKlaar, piep, SOORT_NAAM } from './scanner.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
@@ -21,6 +21,9 @@ const el = {
   zoom: $('zoom'),
   lamp: $('lamp'),
   sluit: $('sluit'),
+  flits: $('flits'),
+  flitsCode: $('flits-code'),
+  flitsInfo: $('flits-info'),
 };
 
 const voorkeurMotor = new URLSearchParams(location.search).get('motor') || undefined;
@@ -29,6 +32,11 @@ let scanner = null;
 let zoomStand = 2;
 let lampAan = false;
 let laatsteGegevens = null;
+let ingebouwd = '…';
+let flitsKlok = null;
+
+// Zo lang blijft de gelezen barcode in beeld voordat de volgende gelezen wordt.
+const FLITS_MS = 1200;
 
 function toonMelding(tekst) {
   el.melding.textContent = tekst;
@@ -61,7 +69,8 @@ function schrijfTech() {
   if (laatsteGegevens) {
     const g = laatsteGegevens;
     regels.push(
-      'Scanner: ' + g.motor,
+      'Ingebouwde scanner: ' + ingebouwd,
+      'Scanner: ' + g.motor + (g.perBeeld ? ' (per camerabeeld)' : ' (op tijd)'),
       'Camera: ' + g.camera,
       'Beeld: ' + g.beeld,
       'Zoom: ' + g.zoom,
@@ -75,13 +84,16 @@ function schrijfTech() {
     regels.push(
       'Scans: ' + gelezen.length,
       'Tijd tot lezen: mediaan ' + (tijden[Math.floor(tijden.length / 2)] / 1000).toFixed(1) + ' s, langste ' + (tijden[tijden.length - 1] / 1000).toFixed(1) + ' s',
-      ...gelezen.map((g) => `  ${g.waarde} ${g.soort} ${(g.duurMs / 1000).toFixed(1)}s`),
+      '  barcode soort tijd | beelden bekeken/met lezing, ms per beeld, zoom',
+      ...gelezen.map((g) => `  ${g.waarde} ${g.soort} ${(g.duurMs / 1000).toFixed(1)}s | ${g.beelden}/${g.metLezing} ${g.msPerBeeld}ms ${g.zoom ?? '-'}x`),
     );
   }
   el.tech.textContent = regels.join('\n');
 }
 
 function sluitCamera() {
+  clearTimeout(flitsKlok);
+  el.flits.hidden = true;
   if (scanner) {
     laatsteGegevens = scanner.gegevens();
     scanner.stop();
@@ -95,12 +107,23 @@ function sluitCamera() {
 function verwerk(resultaat) {
   piep();
   gelezen.unshift(resultaat);
-  sluitCamera();
+  const soort = SOORT_NAAM[resultaat.soort] || resultaat.soort;
+  const tijd = (resultaat.duurMs / 1000).toFixed(1) + ' s';
+
+  // Kort laten zien in het camerabeeld, daarna vanzelf verder met de volgende.
+  el.flitsCode.textContent = resultaat.waarde;
+  el.flitsInfo.textContent = `${soort} · ${tijd} · nummer ${gelezen.length}`;
+  el.flits.hidden = false;
+  clearTimeout(flitsKlok);
+  flitsKlok = setTimeout(() => {
+    el.flits.hidden = true;
+    scanner?.hervat();
+  }, FLITS_MS);
 
   el.code.textContent = resultaat.waarde;
-  el.info.textContent = `${SOORT_NAAM[resultaat.soort] || resultaat.soort} · gelezen in ${(resultaat.duurMs / 1000).toFixed(1)} s`;
+  el.info.textContent = `${soort} · gelezen in ${tijd}`;
   el.uitslag.hidden = false;
-  el.scan.textContent = 'Volgende scannen';
+  el.scan.textContent = 'Verder scannen';
 
   const regel = document.createElement('li');
   const code = document.createElement('span');
@@ -108,12 +131,11 @@ function verwerk(resultaat) {
   code.textContent = resultaat.waarde;
   const info = document.createElement('span');
   info.className = 'lijst-info';
-  info.textContent = `${SOORT_NAAM[resultaat.soort] || resultaat.soort} · ${(resultaat.duurMs / 1000).toFixed(1)} s`;
+  info.textContent = `${soort} · ${tijd}`;
   regel.append(code, info);
   el.lijst.prepend(regel);
   el.leeg.hidden = true;
   el.teller.textContent = String(gelezen.length);
-  schrijfTech();
 }
 
 async function openCamera() {
@@ -183,3 +205,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 schrijfTech();
+ingebouwdeScanner().then((tekst) => {
+  ingebouwd = tekst;
+  schrijfTech();
+});
