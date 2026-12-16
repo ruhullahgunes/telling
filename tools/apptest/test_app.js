@@ -197,7 +197,7 @@ async function test() {
   // 1. Taal
   await pagina.waitForSelector('#s-taal:not([hidden])');
   const talen = await pagina.locator('#talen button').allTextContents();
-  controleer('eerst de taalkeuze, met zes talen', gelijk(talen, ['Nederlands', 'English', 'Türkçe', 'العربية', 'فارسی', 'پښتو']), talen.join());
+  controleer('eerst de taalkeuze, met vijf talen', gelijk(talen, ['Nederlands', 'English', 'Türkçe', 'العربية', 'فارسی']), talen.join());
   await foto('01-taal');
   await pagina.click('#talen button:has-text("العربية")');
   controleer('Arabisch draait het scherm naar rechts-naar-links', (await pagina.evaluate(() => document.documentElement.dir)) === 'rtl');

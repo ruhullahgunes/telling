@@ -1,6 +1,6 @@
 // Alle teksten van de app, per taal.
 // {n}, {naam} en {datum} worden bij gebruik ingevuld.
-// Arabisch, Farsi en Pashto worden van rechts naar links getoond.
+// Arabisch en Farsi worden van rechts naar links getoond.
 
 export const TALEN = [
   { code: 'nl', naam: 'Nederlands', rtl: false },
@@ -8,7 +8,6 @@ export const TALEN = [
   { code: 'tr', naam: 'Türkçe', rtl: false },
   { code: 'ar', naam: 'العربية', rtl: true },
   { code: 'fa', naam: 'فارسی', rtl: true },
-  { code: 'ps', naam: 'پښتو', rtl: true },
 ];
 
 const nl = {
@@ -361,77 +360,7 @@ const fa = {
   'opslag.vol': 'تلفن نمی‌تواند فهرست را ذخیره کند. فهرست خود را همین حالا ارسال کنید.',
 };
 
-const ps = {
-  'naam.titel': 'ستاسو نوم څه دی؟',
-  'naam.hint': 'ستاسو نوم به د شمېرنې په لېست کې ولیکل شي.',
-  verder: 'بل',
-  'uitleg.titel': 'دا څنګه کار کوي',
-  'uitleg.doel': 'موږ هغه څه شمېرو چې په رښتیا په پلورنځي کې شته. په ارامه او دقیق وشمېرئ.',
-  'uitleg.1': 'په «سکن» کلیک وکړئ او د توکي بارکوډ په چوکاټ کې ونیسئ.',
-  'uitleg.2': 'وشمېرئ چې څو دانې دي او شمېره ولیکئ.',
-  'uitleg.3': 'توکی په لېست کې نشته؟ بیا یې هم وشمېرئ. اپلیکېشن یې جلا ساتي.',
-  'uitleg.4': 'خلاص شو؟ له پورته خپل لېست پرانیزئ، ویې ګورئ او «تایید» کېکاږئ.',
-  begin: 'پیل',
-  scan: 'سکن',
-  intikken: 'بارکوډ ولیکئ',
-  lijst: 'لېست',
-  klaar: 'خلاص',
-  terug: 'شاته',
-  'kader.hint': 'بارکوډ په چوکاټ کې ونیسئ',
-  'aantal.titel': 'څو دانې؟',
-  'onbekend.titel': 'نامعلوم توکی',
-  'onbekend.tekst': 'دا بارکوډ په لېست کې نشته. توکی بیا هم وشمېرئ. جلا به وساتل شي.',
-  opnieuw: 'بیا سکن کړئ',
-  'al.geteld': 'مخکې شمېرل شوي: {n}',
-  'nu.geteld': 'اوسنی شمېر: {n}',
-  erbij: 'ورزیات کړئ',
-  vervangen: 'بدل کړئ',
-  wordt: 'نوې ټوله شمېره: {n}',
-  ok: 'تایید',
-  annuleren: 'لغوه',
-  'kies.titel': 'دا کوم توکی دی؟',
-  'groot.vraag': 'ایا {n} دانې سمه ده؟',
-  ja: 'هو',
-  nee: 'نه',
-  'lijst.titel': 'زما لېست',
-  'lijst.leeg': 'تر اوسه هېڅ نه دي شمېرل شوي.',
-  'wijzig.titel': 'شمېره بدله کړئ',
-  verwijderen: 'لرې کړئ',
-  'verwijder.vraag': 'دا توکی ستاسو له لېست څخه لرې شي؟',
-  akkoord: 'تایید او واستوئ',
-  'insturen.vraag': 'خپل لېست استوئ؟ د توکو شمېر: {n}. له هغه وروسته نوی لېست پیلېږي.',
-  insturen: 'واستوئ',
-  'bezig.titel': 'استول کېږي…',
-  'verstuurd.titel': 'واستول شو',
-  'verstuurd.tekst': 'ستاسو لېست ترلاسه شو. د توکو شمېر: {n}. مننه.',
-  'wacht.titel': 'په دې تلیفون کې خوندي شو',
-  'wacht.tekst': 'اوس اړیکه نشته. کله چې انټرنېټ راشي لېست به پخپله واستول شي. دا پاڼه وروسته بیا پرانیزئ.',
-  'nieuwe.lijst': 'نوی لېست',
-  wachtrij: 'هغه لېستونه چې لا نه دي استول شوي: {n}',
-  'nu.versturen': 'اوس یې واستوئ',
-  laden: 'د توکو لېست راځي…',
-  'laden.fout': 'د توکو لېست رانغی. خپل انټرنېټ وګورئ.',
-  'opnieuw.proberen': 'بیا هڅه وکړئ',
-  'niet.gekoppeld': 'اپلیکېشن لا نه دی نښلول شوی. له خپل مسؤل څخه وپوښتئ.',
-  'menu.titel': 'تنظیمات',
-  'menu.taal': 'ژبه',
-  'menu.naam': 'نوم بدل کړئ',
-  'menu.uitleg': 'لارښوونه وګورئ',
-  'menu.artikelen': 'د توکو لېست تازه کړئ',
-  'menu.artikelen.info': '{n} توکي',
-  'menu.verzonden': 'استول شوي لېستونه: {n}',
-  'barcode.titel': 'بارکوډ ولیکئ',
-  zoek: 'لټون',
-  'camera.geblokkeerd': 'کامره بنده ده. د خپل تلیفون په تنظیماتو کې دې پاڼې ته د کامرې اجازه ورکړئ.',
-  'camera.geen': 'کامره ونه موندل شوه.',
-  'camera.bezet': 'کامره بل اپلیکېشن کاروي. هغه اپلیکېشن وتړئ.',
-  'camera.browser': 'دا پاڼه په Safari (آیفون) یا Chrome (اندروید) کې پرانیزئ.',
-  'camera.fout': 'کامره پرانه نه شوه.',
-  'scanner.fout': 'سکینر رانغی. خپل انټرنېټ وګورئ او بیا هڅه وکړئ.',
-  'opslag.vol': 'تلیفون لېست نه شي خوندي کولای. خپل لېست همدا اوس واستوئ.',
-};
-
-export const TEKSTEN = { nl, en, tr, ar, fa, ps };
+export const TEKSTEN = { nl, en, tr, ar, fa };
 
 // Geeft de tekst in de gekozen taal; ontbreekt hij, dan Nederlands.
 export function maakVertaler(taal) {

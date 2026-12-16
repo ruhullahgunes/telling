@@ -6,7 +6,7 @@ geen app-store nodig.
 
 ## Hoe het werkt
 
-1. Taal kiezen (Nederlands, English, Türkçe, العربية, فارسی, پښتو), naam
+1. Taal kiezen (Nederlands, English, Türkçe, العربية, فارسی), naam
    invullen, korte uitleg.
 2. Op **Scannen** drukken en de barcode in het kader houden.
 3. Aantal intikken. De camera blijft open voor het volgende product.
@@ -17,6 +17,9 @@ geen app-store nodig.
    insturen** drukken.
 5. De telling komt als Excel-bestand in Google Drive, en alle regels komen
    onder elkaar in één spreadsheet.
+
+De app kan als icoon op de telefoon worden gezet ("Zet op beginscherm") en
+opent dan als losse app, zonder adresbalk.
 
 Alles wat geteld is staat direct op de telefoon. Valt de verbinding weg, dan
 werkt de app door en wordt de lijst verstuurd zodra er weer internet is.
@@ -29,7 +32,7 @@ werkt de app door en wordt de lijst verstuurd zodra er weer internet is.
 | `js/app.js` | De logica: schermen, lijst, insturen |
 | `js/scanner.js` | Camera openen en barcodes lezen (EAN-13, EAN-8, UPC, ITF-14, Code 128) |
 | `js/artikelen.js` | Artikellijst en opzoeken van een barcode |
-| `js/teksten.js` | Alle teksten in zes talen |
+| `js/teksten.js` | Alle teksten in vijf talen |
 | `js/opslag.js` | Bewaren op de telefoon |
 | `js/xlsx.js` | Excel-bestand maken |
 | `js/config.js` | Adres van de ontvanger in Google |
