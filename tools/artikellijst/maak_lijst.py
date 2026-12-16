@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Maakt de artikellijst voor de app uit een artikel-export van MPlus.
 
-De export bevat alle artikelen; de app krijgt alleen de artikelen die nu
-gevoerd worden. Dat zijn:
+Met --alles krijgt de app alle artikelen uit de export. Zo wordt ook een ouder
+product dat nog ergens ligt herkend.
+
+Zonder --alles krijgt de app alleen de artikelen die nu gevoerd worden. Dat zijn:
 
   1. de artikelen uit de basislijst (een Excel met de lopende artikelen, of
      de vorige artikelen.json), voor zover ze nog in de export staan;
   2. alles wat in MPlus is aangemaakt na het nieuwste artikel uit die basis.
+
+Een basislijst mag er ook bij --alles bij: oude barcodes daaruit blijven dan geldig.
 
 Uitvoer:
   --uit      artikelen.json voor de app (nummer, artikelnummer, omschrijving, barcodes)
@@ -15,9 +19,9 @@ Uitvoer:
 
 Prijzen, leveranciers en voorraad uit de export komen niet in artikelen.json.
 
-Voorbeeld:
-  python3 maak_lijst.py --export EXPORT.csv --basis-excel LIJST.xlsx \\
-      --uit artikelen.json --rapport te_herstellen.xlsx
+Voorbeelden:
+  python3 maak_lijst.py --export EXPORT.csv --alles --uit artikelen.json --rapport te_herstellen.xlsx
+  python3 maak_lijst.py --export EXPORT.csv --basis-excel LIJST.xlsx --uit artikelen.json
 """
 
 import argparse
@@ -137,24 +141,27 @@ def schrijf_rapport(pad, tabbladen):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--export", required=True, help="artikel-export uit MPlus (csv, puntkomma)")
-    basis = p.add_mutually_exclusive_group(required=True)
+    p.add_argument("--alles", action="store_true", help="alle artikelen uit de export opnemen")
+    basis = p.add_mutually_exclusive_group()
     basis.add_argument("--basis-excel", help="Excel met de lopende artikelen (kolommen Nummer en Barcode)")
     basis.add_argument("--vorige", help="vorige artikelen.json")
     p.add_argument("--uit", required=True, help="artikelen.json om te schrijven")
     p.add_argument("--rapport", help="Excel met te herstellen artikelen")
     a = p.parse_args()
+    if not (a.alles or a.basis_excel or a.vorige):
+        p.error("geef --alles, --basis-excel of --vorige")
 
     export = lees_export(a.export)
     per_nummer = {r["Nummer"]: r for r in export}
-    basis_barcodes = basis_uit_excel(a.basis_excel) if a.basis_excel else basis_uit_json(a.vorige)
+    basis_barcodes = basis_uit_excel(a.basis_excel) if a.basis_excel else basis_uit_json(a.vorige) if a.vorige else {}
 
     in_basis = [r for r in export if r["Nummer"] in basis_barcodes]
     vervallen = [n for n in basis_barcodes if n not in per_nummer]
-    if not in_basis:
+    if basis_barcodes and not in_basis:
         sys.exit("Geen enkel artikel uit de basislijst staat in de export; klopt het bestand?")
-    grens = max(datum(r["Aanmaak"]) for r in in_basis)
+    grens = max(datum(r["Aanmaak"]) for r in (in_basis or export))
     nieuw = [r for r in export if r["Nummer"] not in basis_barcodes and datum(r["Aanmaak"]) > grens]
-    gekozen = in_basis + nieuw
+    gekozen = export if a.alles else in_basis + nieuw
 
     # Welke barcode hoort nu bij welk artikel (over de hele export)?
     eigenaar = collections.defaultdict(set)
