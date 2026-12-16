@@ -9,7 +9,7 @@
 // bestanden uit SCHIL verandert. Verzoeken naar andere adressen (de ontvanger
 // in Google) blijven onaangeroerd.
 
-const VERSIE = 'e0305bff68';
+const VERSIE = '0f412a2621';
 const KAST = 'telling-' + VERSIE;
 const SCHIL = [
   './',
