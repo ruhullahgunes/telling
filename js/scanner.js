@@ -34,22 +34,47 @@ const ZXING_OPTIES = {
 const ZXING_SOORT = { EAN13: 'ean_13', EAN8: 'ean_8', UPCA: 'upc_a', UPCE: 'upc_e', ITF: 'itf', ITF14: 'itf', Code128: 'code_128' };
 
 let zxingKlaar = null;
+let zxingMisluktOp = 0;
 
-// ZXing (WebAssembly) uit /vendor: geeft dezelfde vorm terug als de
-// ingebouwde BarcodeDetector, zodat de rest van de code geen verschil ziet.
+// Haalt ZXing (WebAssembly) op uit /vendor. Mislukt dat (slechte verbinding),
+// dan wordt het bij een volgende poging opnieuw geprobeerd, niet vaker dan eens per paar tellen.
+function laadZxing() {
+  const zxing = window.ZXingWASM;
+  if (!zxing) return Promise.reject(new Error('scanbibliotheek niet geladen'));
+  if (!zxingKlaar && performance.now() - zxingMisluktOp < 3000 && zxingMisluktOp) {
+    return Promise.reject(new Error('scanbibliotheek nog niet geladen'));
+  }
+  zxingKlaar ||= Promise.resolve()
+    .then(() =>
+      zxing.prepareZXingModule({
+        overrides: {
+          locateFile: (pad, prefix) =>
+            pad.endsWith('.wasm') ? new URL('../vendor/zxing/' + pad, import.meta.url).href : prefix + pad,
+        },
+        fireImmediately: true,
+      })
+    )
+    .catch((fout) => {
+      zxingKlaar = null;
+      zxingMisluktOp = performance.now();
+      try {
+        zxing.purgeZXingModule?.();
+      } catch {
+        // niets op te ruimen
+      }
+      throw fout;
+    });
+  return zxingKlaar;
+}
+
+// ZXing geeft dezelfde vorm terug als de ingebouwde BarcodeDetector, zodat de
+// rest van de code geen verschil ziet.
 function zxingDetector() {
   const zxing = window.ZXingWASM;
   if (!zxing) throw new Error('scanbibliotheek niet geladen');
-  zxingKlaar ||= zxing.prepareZXingModule({
-    overrides: {
-      locateFile: (pad, prefix) =>
-        pad.endsWith('.wasm') ? new URL('../vendor/zxing/' + pad, import.meta.url).href : prefix + pad,
-    },
-    fireImmediately: true,
-  });
   return {
     async detect(doek) {
-      await zxingKlaar;
+      await laadZxing();
       const beeld = doek.getContext('2d').getImageData(0, 0, doek.width, doek.height);
       const gevonden = await zxing.readBarcodes(beeld, ZXING_OPTIES);
       return gevonden
@@ -71,14 +96,19 @@ async function maakDetector(voorkeur) {
       // val terug op ZXing
     }
   }
+  // Eerst laden: zonder scanbibliotheek heeft een open camera geen zin.
+  try {
+    await laadZxing();
+  } catch (fout) {
+    throw Object.assign(new Error('De scanner kon niet geladen worden.'), { name: 'ScannerLaden', oorzaak: fout });
+  }
   return { detector: zxingDetector(), motor: 'zxing' };
 }
 
 // Laadt de scanner alvast, zodat de eerste scan niet hoeft te wachten.
 export async function warmOp() {
   try {
-    const { motor } = await maakDetector();
-    if (motor === 'zxing') await zxingKlaar;
+    await maakDetector();
   } catch {
     // dan laadt hij bij de eerste scan
   }
@@ -121,7 +151,15 @@ export async function startScanner({ video, kader, onGelezen, motor: voorkeur })
 
   const track = stream.getVideoTracks()[0];
   const kanWat = track.getCapabilities?.() ?? {};
-  let { detector, motor } = await maakDetector(voorkeur);
+  let detector;
+  let motor;
+  try {
+    ({ detector, motor } = await maakDetector(voorkeur));
+  } catch (fout) {
+    stream.getTracks().forEach((t) => t.stop());
+    if (video.srcObject === stream) video.srcObject = null;
+    throw fout;
+  }
 
   const doek = document.createElement('canvas');
   const ctx = doek.getContext('2d', { willReadFrequently: true });
@@ -266,7 +304,12 @@ export async function startScanner({ video, kader, onGelezen, motor: voorkeur })
       beelden = 0;
       metLezing = 0;
       leesTijd = 0;
-      if (vorige) vorige.laatstGezien = begin;
+      // Het product ligt na het intikken vaak nog voor de camera. De tijd dat het
+      // cijferblad open stond telt niet mee, anders wordt het meteen nog eens gelezen.
+      if (vorige) {
+        vorige.laatstGezien = begin;
+        vorige.sinds = begin;
+      }
       actief = true;
     },
     // Laat dezelfde barcode meteen weer toe (bijvoorbeeld na "opnieuw scannen").
@@ -290,7 +333,8 @@ export async function startScanner({ video, kader, onGelezen, motor: voorkeur })
       gestopt = true;
       actief = false;
       stream.getTracks().forEach((t) => t.stop());
-      video.srcObject = null;
+      // Alleen het eigen beeld weghalen: een nieuwere scanner kan het al hebben overgenomen.
+      if (video.srcObject === stream) video.srcObject = null;
     },
   };
 }

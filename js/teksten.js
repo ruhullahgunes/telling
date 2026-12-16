@@ -77,6 +77,7 @@ const nl = {
   'camera.bezet': 'De camera is in gebruik door een andere app. Sluit die app.',
   'camera.browser': 'Open deze pagina in Safari (iPhone) of Chrome (Android).',
   'camera.fout': 'De camera kon niet worden geopend.',
+  'scanner.fout': 'De scanner kon niet geladen worden. Controleer je internet en probeer het opnieuw.',
   'opslag.vol': 'De telefoon kan de lijst niet bewaren. Stuur je lijst nu in.',
 };
 
@@ -146,6 +147,7 @@ const en = {
   'camera.bezet': 'The camera is being used by another app. Close that app.',
   'camera.browser': 'Open this page in Safari (iPhone) or Chrome (Android).',
   'camera.fout': 'The camera could not be opened.',
+  'scanner.fout': 'The scanner could not be loaded. Check your internet and try again.',
   'opslag.vol': 'The phone cannot save the list. Send your list now.',
 };
 
@@ -215,6 +217,7 @@ const tr = {
   'camera.bezet': 'Kamerayı başka bir uygulama kullanıyor. O uygulamayı kapat.',
   'camera.browser': 'Bu sayfayı Safari (iPhone) veya Chrome (Android) ile aç.',
   'camera.fout': 'Kamera açılamadı.',
+  'scanner.fout': 'Tarayıcı yüklenemedi. İnternetini kontrol et ve tekrar dene.',
   'opslag.vol': 'Telefon listeyi kaydedemiyor. Listeni şimdi gönder.',
 };
 
@@ -284,6 +287,7 @@ const ar = {
   'camera.bezet': 'الكاميرا مستخدمة من تطبيق آخر. أغلق ذلك التطبيق.',
   'camera.browser': 'افتح هذه الصفحة في Safari (آيفون) أو Chrome (أندرويد).',
   'camera.fout': 'تعذّر فتح الكاميرا.',
+  'scanner.fout': 'تعذّر تحميل الماسح. تحقق من الإنترنت وحاول مرة أخرى.',
   'opslag.vol': 'الهاتف لا يستطيع حفظ القائمة. أرسل قائمتك الآن.',
 };
 
@@ -353,6 +357,7 @@ const fa = {
   'camera.bezet': 'برنامهٔ دیگری از دوربین استفاده می‌کند. آن برنامه را ببندید.',
   'camera.browser': 'این صفحه را در Safari (آیفون) یا Chrome (اندروید) باز کنید.',
   'camera.fout': 'دوربین باز نشد.',
+  'scanner.fout': 'اسکنر بارگیری نشد. اینترنت خود را بررسی کنید و دوباره امتحان کنید.',
   'opslag.vol': 'تلفن نمی‌تواند فهرست را ذخیره کند. فهرست خود را همین حالا ارسال کنید.',
 };
 
@@ -422,6 +427,7 @@ const ps = {
   'camera.bezet': 'کامره بل اپلیکېشن کاروي. هغه اپلیکېشن وتړئ.',
   'camera.browser': 'دا پاڼه په Safari (آیفون) یا Chrome (اندروید) کې پرانیزئ.',
   'camera.fout': 'کامره پرانه نه شوه.',
+  'scanner.fout': 'سکینر رانغی. خپل انټرنېټ وګورئ او بیا هڅه وکړئ.',
   'opslag.vol': 'تلیفون لېست نه شي خوندي کولای. خپل لېست همدا اوس واستوئ.',
 };
 

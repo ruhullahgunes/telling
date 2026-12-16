@@ -33,7 +33,8 @@ werkt de app door en wordt de lijst verstuurd zodra er weer internet is.
 | `js/opslag.js` | Bewaren op de telefoon |
 | `js/xlsx.js` | Excel-bestand maken |
 | `js/config.js` | Adres van de ontvanger in Google |
-| `sw.js` | Zorgt dat de app ook zonder verbinding opent |
+| `sw.js` | Bewaart de app op de telefoon, zodat hij meteen en ook zonder verbinding opent |
+| `tools/versie.js` | Zet de versie in `sw.js` (zie hieronder) |
 | `apps-script/` | Het script dat in Google de tellingen ontvangt, met uitleg |
 | `vendor/zxing/` | ZXing als WebAssembly, voor telefoons zonder ingebouwde barcodescanner |
 | `scantest.html` | Testpagina die alleen scant |
@@ -41,6 +42,16 @@ werkt de app door en wordt de lijst verstuurd zodra er weer internet is.
 | `tools/apptest/`, `tools/scantest/` | Automatische tests |
 
 Er is geen bouwstap: de bestanden worden rechtstreeks geserveerd.
+
+## Na een wijziging
+
+```bash
+node tools/versie.js
+```
+
+Dit zet in `sw.js` een versie die bij de bestanden hoort. Telefoons die de app
+al eens geopend hebben, halen een wijziging alleen op als die versie verandert.
+De app-test controleert dat dit niet vergeten is.
 
 ## Koppelen met Google Drive
 

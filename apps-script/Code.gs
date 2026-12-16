@@ -76,7 +76,7 @@ function doPost(e) {
     var id = schoon_(d.id, 60);
     if (!id) return json_({ ok: false, fout: 'geen id' });
 
-    slot.waitLock(25000);
+    slot.waitLock(60000);
     var p = PropertiesService.getScriptProperties();
     var boek = bestaandBoek_(p.getProperty('BLAD_ID'));
     var map = bestaandeMap_(p.getProperty('TELLINGEN_ID'));
@@ -95,12 +95,20 @@ function doPost(e) {
       if (String(d.bestand.base64).length > MAX_BESTAND_BASE64) return json_({ ok: false, fout: 'bestand te groot' });
       naam = schoon_(d.bestand.naam, 120).replace(/[\\/:*?"<>|]/g, '_');
       if (!/\.xlsx$/i.test(naam)) naam += '.xlsx';
-      var blob = Utilities.newBlob(
-        Utilities.base64Decode(d.bestand.base64),
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        naam
-      );
-      link = map.createFile(blob).getUrl();
+      // Liep een eerdere poging halverwege vast, dan staat het bestand er al.
+      var bestaande = map.getFilesByName(naam);
+      while (bestaande.hasNext() && !link) {
+        var eerder = bestaande.next();
+        if (!eerder.isTrashed()) link = eerder.getUrl();
+      }
+      if (!link) {
+        var blob = Utilities.newBlob(
+          Utilities.base64Decode(d.bestand.base64),
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          naam
+        );
+        link = map.createFile(blob).getUrl();
+      }
     }
 
     var totaal = 0;
@@ -114,6 +122,11 @@ function doPost(e) {
       if (!kop.length || !rijen.length) continue;
       var tekstKolommen = (b.tekstkolommen || []).filter(function (k) { return k >= 0 && k < kop.length; });
       var blad = tabblad_(boek, tabNaam, kop, tekstKolommen);
+      // Staan de regels van deze telling er al (eerdere poging liep halverwege vast), dan niet nog eens.
+      if (blad.getLastRow() > 1 && blad.createTextFinder(id).matchEntireCell(true).findNext()) {
+        totaal += rijen.length;
+        continue;
+      }
       var waarden = rijen.map(function (rij) {
         var uit = [];
         for (var k = 0; k < kop.length; k++) uit.push(cel_(rij[k]));
@@ -130,6 +143,8 @@ function doPost(e) {
     }
 
     logboek.appendRow([id, new Date(), naam, link, totaal]);
+    // Echt wegschrijven voordat de volgende telling aan de beurt komt.
+    SpreadsheetApp.flush();
     return json_({ ok: true, regels: totaal });
   } catch (fout) {
     return json_({ ok: false, fout: String(fout && fout.message ? fout.message : fout) });
@@ -160,6 +175,7 @@ function artikelenBestand_() {
   var bestanden = map.getFilesByName(ARTIKELEN_NAAM);
   while (bestanden.hasNext()) {
     var b = bestanden.next();
+    if (b.isTrashed()) continue; // in de prullenbak telt niet mee
     if (!nieuwste || b.getLastUpdated() > nieuwste.getLastUpdated()) nieuwste = b;
   }
   return nieuwste;

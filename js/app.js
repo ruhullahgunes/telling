@@ -17,6 +17,9 @@ const VRAAG_VANAF = 1000; // boven dit aantal eerst navragen: tikfout?
 const FLITS_MS = 1400;
 const CAMERA_STIL_MS = 3 * 60 * 1000; // camera uit als er zo lang niets gebeurt
 const OPNIEUW_NA_MS = 30 * 1000;
+const STUUR_POGINGEN = 3;
+const STUUR_PAUZE_MS = 5000;
+const STUUR_WACHT_MS = 100 * 1000; // de ontvanger wacht zelf tot een minuut op zijn beurt
 
 const staat = opslag.laad();
 let t = maakVertaler(staat.taal || 'nl');
@@ -32,11 +35,24 @@ let schermNu = null;
 let flitsKlok = null;
 let stilKlok = null;
 let wakker = null;
+let cameraBeurt = 0; // telt elke keer dat de camera open of dicht gaat
+let nieuweVersie = false;
 
 /* ---------- algemeen ---------- */
 
+let opslagGemeld = false;
+
 function bewaar() {
-  if (!opslag.bewaar(staat)) toonMelding(t('opslag.vol'));
+  // Een ander tabblad op deze telefoon heeft intussen iets gewijzigd: dat is nieuwer.
+  // Niet overschrijven, maar opnieuw laden. Een lijst die nog verstuurd moest worden
+  // staat daar ook, en de ontvanger verwerkt hem maar één keer.
+  if (opslag.eldersGewijzigd()) {
+    location.reload();
+    return;
+  }
+  if (opslag.bewaar(staat) || opslagGemeld) return;
+  opslagGemeld = true;
+  meld(t('opslag.vol'));
 }
 
 function nieuweTelling() {
@@ -67,6 +83,7 @@ function toon(scherm) {
   if (scherm === 'lijst') tekenLijst();
   if (scherm === 'menu') tekenMenu();
   if (scherm === 'lijst' || scherm === 'menu') bewaakTerug();
+  herlaadAlsRustig();
   if (scherm === 'naam') {
     $('naam').value = staat.naam || '';
     setTimeout(() => $('naam').focus(), 50);
@@ -78,11 +95,15 @@ function toonMelding(tekst) {
   $('melding').hidden = !tekst;
 }
 
+// Een mededeling met alleen een OK-knop.
+const meld = (tekst) => vraag(tekst, t('ok'), null);
+
 function vraag(tekst, ja, nee) {
   return new Promise((klaar) => {
     $('dialoog-tekst').textContent = tekst;
     $('dialoog-ja').textContent = ja;
-    $('dialoog-nee').textContent = nee;
+    $('dialoog-nee').textContent = nee || '';
+    $('dialoog-nee').hidden = !nee;
     $('dialoog').hidden = false;
     const sluit = (antwoord) => {
       $('dialoog').hidden = true;
@@ -252,6 +273,8 @@ function cameraFout(fout) {
       return t('camera.bezet');
     case 'GeenCamera':
       return t('camera.browser');
+    case 'ScannerLaden':
+      return t('scanner.fout');
     default:
       return t('camera.fout');
   }
@@ -266,24 +289,27 @@ function zetStilKlok() {
 
 async function openCamera() {
   if (!lijstGeladen || scanner) return;
+  const beurt = ++cameraBeurt;
   toonMelding('');
   maakGeluidKlaar();
   $('camera').hidden = false;
   document.body.classList.add('camera-open');
   bewaakTerug();
+  let nieuw;
   try {
-    scanner = await startScanner({ video: $('beeld'), kader: $('kader'), onGelezen: (r) => verwerkBarcode(r.waarde, r.soort) });
+    nieuw = await startScanner({ video: $('beeld'), kader: $('kader'), onGelezen: (r) => beurt === cameraBeurt && verwerkBarcode(r.waarde, r.soort) });
   } catch (fout) {
+    if (beurt !== cameraBeurt) return;
     sluitCamera();
     toonMelding(cameraFout(fout));
     return;
   }
-  if ($('camera').hidden) {
-    // Tijdens het openen alweer gesloten.
-    scanner.stop();
-    scanner = null;
+  if (beurt !== cameraBeurt) {
+    // Tijdens het openen alweer gesloten (of opnieuw geopend): deze telt niet meer.
+    nieuw.stop();
     return;
   }
+  scanner = nieuw;
   $('lamp').hidden = !scanner.kanLamp;
   $('lamp').classList.remove('aan');
   $('zoom').hidden = !scanner.zoomBereik;
@@ -303,6 +329,7 @@ async function openCamera() {
 }
 
 function sluitCamera() {
+  cameraBeurt++;
   clearTimeout(stilKlok);
   clearTimeout(flitsKlok);
   $('flits').hidden = true;
@@ -313,6 +340,7 @@ function sluitCamera() {
   $('camera').hidden = true;
   document.body.classList.remove('camera-open');
   if (schermNu === 'start') tekenStart();
+  herlaadAlsRustig();
 }
 
 function flits(tekst) {
@@ -431,7 +459,10 @@ function openAantal(artikel, barcode, wijzig = null) {
   } else if (!artikel && scanner) {
     extra.textContent = t('opnieuw');
     extra.hidden = false;
-    extra.onclick = () => sluitBlad();
+    extra.onclick = () => {
+      scanner?.vergeetVorige();
+      sluitBlad();
+    };
   } else {
     extra.hidden = true;
   }
@@ -477,6 +508,7 @@ function sluitBlad() {
   }
   if (schermNu === 'lijst') tekenLijst();
   if (schermNu === 'start') tekenStart();
+  herlaadAlsRustig();
 }
 
 async function bevestigInvoer() {
@@ -492,6 +524,8 @@ async function bevestigInvoer() {
 
   const n = Number(invoer.cijfers);
   if (n >= VRAAG_VANAF && !(await vraag(t('groot.vraag', { n }), t('ja'), t('nee')))) return;
+  if (n === 0 && invoer.modus === 'wijzig' && !(await vraag(t('verwijder.vraag'), t('verwijderen'), t('terug')))) return;
+  if (!invoer) return;
 
   const { sleutel, artikel, barcode, bestaand, optellen, modus } = invoer;
   const lijst = regels();
@@ -613,7 +647,6 @@ function toonKlaar(stand, n) {
   $('klaar-teken').className = 'vink ' + stand;
   $('klaar-titel').textContent = t(stand === 'verstuurd' ? 'verstuurd.titel' : stand === 'bezig' ? 'bezig.titel' : 'wacht.titel');
   $('klaar-tekst').textContent = stand === 'verstuurd' ? t('verstuurd.tekst', { n }) : stand === 'wacht' ? t('wacht.tekst') : '';
-  $('nieuwe-lijst').hidden = stand === 'bezig';
 }
 
 $('nieuwe-lijst').onclick = () => toon('start');
@@ -628,7 +661,8 @@ function maakBericht(telling) {
   const klaar = new Date(telling.afgerond);
   const datum = datumTekst(klaar);
   const tijd = tijdTekst(klaar);
-  const om = (regel) => tijdTekst(new Date(regel.tijd));
+  // Met datum erbij: een regel die op een eerdere dag is geteld valt dan op.
+  const om = (regel) => `${datumTekst(new Date(regel.tijd))} ${tijdTekst(new Date(regel.tijd))}`;
   const bekend = telling.regels.filter((r) => r.nummer !== null && r.nummer !== undefined);
   const onbekend = telling.regels.filter((r) => r.nummer === null || r.nummer === undefined);
 
@@ -644,7 +678,7 @@ function maakBericht(telling) {
   const xlsx = maakXlsx([
     {
       naam: 'Telling',
-      breedtes: [20, 16, 20, 55, 10, 12],
+      breedtes: [20, 16, 20, 55, 10, 18],
       rijen: [
         ...hoofd,
         ['MPlus-nummer', 'Artikelnummer', 'Barcode', 'Omschrijving', 'Aantal', 'Geteld om'].map(vet),
@@ -653,7 +687,7 @@ function maakBericht(telling) {
     },
     {
       naam: 'Onbekend',
-      breedtes: [24, 10, 12],
+      breedtes: [24, 10, 18],
       rijen: [['Barcode', 'Aantal', 'Geteld om'].map(vet), ...onbekend.map((r) => [r.barcode, r.aantal, om(r)])],
     },
   ]);
@@ -684,7 +718,7 @@ function maakBericht(telling) {
 
 async function stuur(bericht) {
   const stop = new AbortController();
-  const klok = setTimeout(() => stop.abort(), 60000);
+  const klok = setTimeout(() => stop.abort(), STUUR_WACHT_MS);
   try {
     // text/plain: zo doet de browser geen voorafgaande controlevraag, die de ontvanger niet kent.
     const antwoord = await fetch(ONTVANGER, {
@@ -713,6 +747,7 @@ function verstuurWachtrij() {
     lopendeVerzending = null;
     tekenWachtrij();
     werkKlaarBij();
+    herlaadAlsRustig();
   });
   tekenWachtrij();
   return lopendeVerzending;
@@ -721,7 +756,16 @@ function verstuurWachtrij() {
 async function verstuurAlles() {
   while (staat.wachtrij.length) {
     const telling = staat.wachtrij[0];
-    if (!(await stuur(maakBericht(telling)))) return false;
+    const bericht = maakBericht(telling);
+    // Sturen veel mensen tegelijk in, dan is de ontvanger even bezet. Daarom een paar
+    // keer proberen voordat de app het voor nu opgeeft.
+    let gelukt = false;
+    for (let poging = 1; poging <= STUUR_POGINGEN && !gelukt; poging++) {
+      if (poging > 1) await new Promise((klaar) => setTimeout(klaar, STUUR_PAUZE_MS));
+      if (navigator.onLine === false) break;
+      gelukt = await stuur(bericht);
+    }
+    if (!gelukt) return false;
     staat.wachtrij = staat.wachtrij.filter((w) => w.id !== telling.id);
     staat.verzonden = [{ id: telling.id, afgerond: telling.afgerond, regels: telling.regels.length }, ...staat.verzonden].slice(0, 30);
     bewaar();
@@ -779,7 +823,21 @@ window.addEventListener('popstate', () => {
 
 /* ---------- start ---------- */
 
+// Staat er een nieuwe versie van de app klaar, dan laadt de pagina opnieuw op een
+// moment dat er niets open staat. Wat geteld is staat al op de telefoon.
+function herlaadAlsRustig() {
+  if (!nieuweVersie || schermNu !== 'start' || lopendeVerzending) return;
+  if (!$('camera').hidden || !$('blad').hidden || !$('dialoog').hidden) return;
+  location.reload();
+}
+
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const hadVersie = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadVersie) return; // eerste keer openen: dit ís de eerste versie
+    nieuweVersie = true;
+    herlaadAlsRustig();
+  });
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
@@ -788,3 +846,4 @@ vertaal();
 volgendeStap();
 laadArtikelen().then(warmOp);
 verstuurWachtrij();
+$('opstart').hidden = true;

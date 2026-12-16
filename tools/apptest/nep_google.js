@@ -9,6 +9,7 @@ function maakNepGoogle() {
   let teller = 0;
   const nieuwId = () => 'nep' + String(++teller).padStart(4, '0');
   const alles = new Map(); // id -> bestand, map of spreadsheet
+  const storing = { appendRow: 0 }; // zoveel keer mislukt het bijschrijven van het logboek
   const eigenschappen = new Map();
   let klok = Date.parse('2027-01-01T08:00:00Z');
   const nu = () => new Date((klok += 1000));
@@ -58,7 +59,8 @@ function maakNepGoogle() {
       return new Bestand(blob.naam, Buffer.from(blob.bytes)).moveTo(this);
     }
     getFilesByName(naam) {
-      const rij = this.inhoud.filter((b) => b instanceof Bestand && b.naam === naam && !b.weg);
+      // Net als de echte Drive: ook bestanden in de prullenbak komen mee.
+      const rij = this.inhoud.filter((b) => b instanceof Bestand && b.naam === naam);
       let i = 0;
       return { hasNext: () => i < rij.length, next: () => rij[i++] };
     }
@@ -117,6 +119,12 @@ function maakNepGoogle() {
     lees(rij, kolom) { return this.cellen[rij - 1]?.[kolom - 1] ?? ''; }
     getName() { return this.naam; }
     getRange(rij, kolom, rijen = 1, kolommen = 1) { return new Bereik(this, rij, kolom, rijen, kolommen); }
+    createTextFinder(tekst) {
+      const laatste = this.getLastRow();
+      if (!laatste) return { matchEntireCell() { return this; }, findNext: () => null };
+      this.maxRijen = Math.max(this.maxRijen, laatste);
+      return new Bereik(this, 1, 1, laatste, this.maxKolommen).createTextFinder(tekst);
+    }
     getLastRow() {
       for (let r = this.cellen.length; r > 0; r--) if ((this.cellen[r - 1] || []).some((c) => c !== '' && c !== undefined)) return r;
       return 0;
@@ -129,6 +137,10 @@ function maakNepGoogle() {
     }
     setFrozenRows() { return this; }
     appendRow(waarden) {
+      if (storing.appendRow > 0) {
+        storing.appendRow--;
+        throw new Error('Service Spreadsheets failed (nagebootste storing)');
+      }
       const rij = this.getLastRow() + 1;
       if (rij > this.maxRijen) this.maxRijen = rij;
       waarden.forEach((waarde, k) => this.zet(rij, k + 1, waarde));
@@ -175,6 +187,7 @@ function maakNepGoogle() {
     },
     SpreadsheetApp: {
       getActiveSpreadsheet: () => null,
+      flush() {},
       create: (naam) => new Boek(naam).moveTo(root),
       openById: (id) => {
         const boek = alles.get(id);
@@ -194,7 +207,7 @@ function maakNepGoogle() {
     Logger: { log() {} },
   };
 
-  return { diensten, root, Bestand, vindMap: (naam, waar = root) => waar.inhoud.find((x) => x instanceof Map_ && x.naam === naam) || null, vindBoek: (naam, waar) => waar.inhoud.find((x) => x instanceof Boek && x.naam === naam) || null };
+  return { diensten, root, Bestand, storing, vindMap: (naam, waar = root) => waar.inhoud.find((x) => x instanceof Map_ && x.naam === naam) || null, vindBoek: (naam, waar) => waar.inhoud.find((x) => x instanceof Boek && x.naam === naam) || null };
 }
 
 // Laadt Code.gs en geeft de functies eruit terug, draaiend tegen de nagebootste diensten.

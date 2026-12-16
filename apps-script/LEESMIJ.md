@@ -29,6 +29,11 @@ verbinding) wordt maar één keer verwerkt.
    toegang* op **Iedereen**. Druk op **Implementeren**.
 6. Kopieer de **Web-app-URL**. Die komt in `js/config.js` van de app.
 
+Controle: open de Web-app-URL met `?actie=ping` erachter in een privévenster
+(dus niet ingelogd bij Google). Er hoort een regel tekst te verschijnen die
+begint met `{"ok":true`. Komt er een inlogscherm, dan staat *Wie heeft toegang*
+niet op **Iedereen**.
+
 ## Later iets wijzigen
 
 - **Nieuwe artikellijst:** vervang `artikelen.json` in de map. De telefoons

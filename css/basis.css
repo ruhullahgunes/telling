@@ -13,6 +13,11 @@
   box-sizing: border-box;
 }
 
+/* Verborgen is verborgen, wat een andere regel ook zegt over de weergave. */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }

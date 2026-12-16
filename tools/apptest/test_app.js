@@ -17,6 +17,10 @@ const ROOT = path.resolve(__dirname, '../..');
 const APP = 8765;
 const GOOGLE = 8766;
 const ONTVANGER = `http://localhost:${GOOGLE}/macros/s/TEST/exec`;
+// De app staat straks niet in de hoofdmap van de site maar in een submap. Hier ook, zodat
+// een verwijzing die alleen in de hoofdmap werkt in de test al misgaat.
+const SUBMAP = '/telling';
+const ADRES = `http://localhost:${APP}${SUBMAP}/`;
 const BEELDEN = process.argv[2] || null;
 const WERKMAP = fs.mkdtempSync(path.join(os.tmpdir(), 'apptest-'));
 
@@ -56,15 +60,22 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 const verbindingen = new Set();
+const site = { nieuweVersie: false }; // true: doen alsof er een nieuwe versie van de app op de site staat
 const appServer = http.createServer((req, res) => {
   let pad = decodeURIComponent(req.url.split('?')[0]);
   if (pad.endsWith('/')) pad += 'index.html';
-  const bestand = path.join(ROOT, pad);
-  if (!bestand.startsWith(ROOT) || !fs.existsSync(bestand) || fs.statSync(bestand).isDirectory()) {
+  const bestand = path.join(ROOT, pad.slice(SUBMAP.length));
+  if (!pad.startsWith(SUBMAP + '/') || !bestand.startsWith(ROOT) || !fs.existsSync(bestand) || fs.statSync(bestand).isDirectory()) {
     res.writeHead(404);
     return res.end('404');
   }
   res.writeHead(200, { 'content-type': TYPES[path.extname(bestand)] || 'application/octet-stream' });
+  if (site.nieuweVersie && pad === SUBMAP + '/sw.js') {
+    return res.end(fs.readFileSync(bestand, 'utf8').replace(/const VERSIE = '[^']*';/, "const VERSIE = 'proef-nieuw';"));
+  }
+  if (site.nieuweVersie && pad === SUBMAP + '/js/config.js') {
+    return res.end(fs.readFileSync(bestand, 'utf8').replace(/export const VERSIE = '[^']*';/, "export const VERSIE = '99.9';"));
+  }
   fs.createReadStream(bestand).pipe(res);
 });
 appServer.on('connection', (s) => {
@@ -146,6 +157,15 @@ const regelsNu = async () => ((await staat()).telling?.regels || []).map((r) => 
 /* ---------- de test ---------- */
 
 async function test() {
+  // De versie in sw.js moet bij de bestanden horen, anders halen telefoons een wijziging niet op.
+  let versieKlopt = true;
+  try {
+    execFileSync('node', [path.join(ROOT, 'tools/versie.js'), '--controleer'], { stdio: 'pipe' });
+  } catch {
+    versieKlopt = false;
+  }
+  controleer('de versie in sw.js hoort bij de bestanden (anders: node tools/versie.js)', versieKlopt);
+
   // Eenmalig instellen, zoals de beheerder dat doet: installeer uitvoeren en de artikellijst in de map zetten.
   script.installeer();
   script.installeer(); // nog een keer mag geen kwaad
@@ -161,7 +181,8 @@ async function test() {
   const browser = await chromium.launch({
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`],
   });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['camera'] });
+  // Schermafbeeldingen zijn om te bekijken: dan scherp (dubbele dichtheid).
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: BEELDEN ? 2 : 1, permissions: ['camera'] });
   await context.addInitScript((adres) => localStorage.setItem('ontvanger', adres), ONTVANGER);
   pagina = await context.newPage();
   const fouten = [];
@@ -171,7 +192,7 @@ async function test() {
   pagina.on('pageerror', (e) => fouten.push(e.message));
   pagina.on('request', (r) => !/^http:\/\/localhost:(8765|8766)\//.test(r.url()) && !r.url().startsWith('blob:') && !r.url().startsWith('data:') && extern.push(r.url()));
 
-  await pagina.goto(`http://localhost:${APP}/`);
+  await pagina.goto(ADRES);
 
   // 1. Taal
   await pagina.waitForSelector('#s-taal:not([hidden])');
@@ -292,7 +313,7 @@ async function test() {
   // Terugknop van de telefoon sluit de camera en blijft in de app
   await pagina.evaluate(() => history.back());
   await pagina.waitForSelector('#camera', { state: 'hidden' });
-  controleer('terugknop sluit de camera, de app blijft open', (await zichtbaar('#s-start')) && pagina.url() === `http://localhost:${APP}/`);
+  controleer('terugknop sluit de camera, de app blijft open', (await zichtbaar('#s-start')) && pagina.url() === ADRES);
 
   // 7. Groot aantal: eerst navragen
   await tikBarcodeIn('18690576029001');
@@ -350,7 +371,7 @@ async function test() {
 
   // Dezelfde app in een tweede tabblad: het eerste tabblad neemt de wijziging over
   const tweede = await context.newPage();
-  await tweede.goto(`http://localhost:${APP}/`);
+  await tweede.goto(ADRES);
   await tweede.waitForSelector('#scan:not([disabled])');
   controleer('tweede tabblad opent met dezelfde lijst', (await tweede.textContent('#lijst-teller')).trim() === '5');
   await tweede.click('#intikken');
@@ -381,7 +402,8 @@ async function test() {
   controleer('akkoord vraagt eerst om bevestiging', (await tekst('#dialoog-tekst')).includes('Aantal producten: 5'));
   await foto('16-akkoord');
   await pagina.click('#dialoog-ja');
-  await pagina.waitForSelector('#klaar-titel:has-text("Bewaard op deze telefoon")', { timeout: 15000 });
+  controleer('tijdens het versturen kun je al verder met een nieuwe lijst', (await zichtbaar('#nieuwe-lijst')) && (await tekst('#klaar-titel')) === 'Versturen…');
+  await pagina.waitForSelector('#klaar-titel:has-text("Bewaard op deze telefoon")', { timeout: 40000 });
   controleer('zonder verbinding: de lijst wordt bewaard en er begint een nieuwe', (await staat()).wachtrij.length === 1 && (await regelsNu()).length === 0);
   await foto('17-geen-verbinding');
   await pagina.click('#nieuwe-lijst');
@@ -397,13 +419,14 @@ async function test() {
   // De telling komt aan maar het antwoord gaat verloren: later nog eens proberen mag niets dubbel geven
   google.stand = 'doof';
   await pagina.click('#wachtrij-knop');
-  await pagina.waitForFunction(() => !document.getElementById('wachtrij-knop').disabled);
-  controleer('antwoord kwijtgeraakt: de app blijft het proberen', (await staat()).wachtrij.length === 1 && google.posts.length === 1);
+  await pagina.waitForFunction(() => !document.getElementById('wachtrij-knop').disabled, null, { timeout: 40000 });
+  // Hoe vaak precies hangt af van het moment; minstens drie keer is de telling bij Google aangekomen.
+  controleer('antwoord kwijtgeraakt: de app probeert het meerdere keren en bewaart de lijst', (await staat()).wachtrij.length === 1 && google.posts.length >= 3, String(google.posts.length));
   google.stand = 'aan';
   stilleFouten = false;
   await pagina.click('#wachtrij-knop');
   await pagina.waitForSelector('#wachtrij', { state: 'hidden' });
-  controleer('verbinding terug: de lijst is verstuurd en de melding verdwijnt', (await staat()).wachtrij.length === 0 && (await staat()).verzonden.length === 1 && google.posts.length === 2);
+  controleer('verbinding terug: de lijst is verstuurd en de melding verdwijnt', (await staat()).wachtrij.length === 0 && (await staat()).verzonden.length === 1);
 
   // 10. Tweede lijst, nu met verbinding
   await tikBarcodeIn(BEKEND);
@@ -420,32 +443,79 @@ async function test() {
   await foto('19-ingestuurd');
   await pagina.click('#nieuwe-lijst');
 
+  // Derde lijst: Google loopt halverwege vast (bestand en regels staan er al, het logboek nog niet).
+  // De app probeert het opnieuw; er mag niets dubbel komen te staan.
+  await tikBarcodeIn('5012345678900');
+  await pagina.waitForSelector('#blad-naam:has-text("RIJST")');
+  await tik('8');
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#blad', { state: 'hidden' });
+  nep.storing.appendRow = 1;
+  stilleFouten = true;
+  await pagina.click('#lijst-knop');
+  await pagina.click('#akkoord');
+  await pagina.click('#dialoog-ja');
+  await pagina.waitForSelector('#klaar-titel:has-text("Ingestuurd")', { timeout: 30000 });
+  stilleFouten = false;
+  controleer('storing bij Google halverwege: de app probeert opnieuw en het komt goed', nep.storing.appendRow === 0 && (await staat()).wachtrij.length === 0);
+  await pagina.click('#nieuwe-lijst');
+
+  // Lukt bewaren op de telefoon niet, dan moet de teller dat meteen zien, ook met de camera open
+  await pagina.evaluate(() => {
+    window.echtZetten = Storage.prototype.setItem;
+    Storage.prototype.setItem = function () {
+      throw new Error('vol');
+    };
+  });
+  await tikBarcodeIn(BEKEND);
+  await pagina.waitForSelector('#blad-naam:has-text("THEE")');
+  await tik('1');
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#dialoog:not([hidden])');
+  controleer('bewaren mislukt: duidelijke melding met één knop', (await tekst('#dialoog-tekst')).startsWith('De telefoon kan de lijst niet bewaren') && !(await zichtbaar('#dialoog-nee')));
+  await foto('19b-bewaren-mislukt');
+  await pagina.click('#dialoog-ja');
+  await pagina.evaluate(() => {
+    Storage.prototype.setItem = window.echtZetten;
+  });
+  await pagina.click('#lijst-knop');
+  await pagina.click('#regels li:has-text("THEE") button');
+  await tik('0');
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#dialoog:not([hidden])');
+  controleer('aantal op 0 zetten vraagt of de regel weg mag', (await tekst('#dialoog-tekst')) === 'Dit product uit je lijst halen?');
+  await pagina.click('#dialoog-ja');
+  await pagina.waitForSelector('#blad', { state: 'hidden' });
+  controleer('en haalt hem dan weg', (await regelsNu()).length === 0);
+  await pagina.click('#lijst-terug');
+
   // 11. Wat staat er nu in "Google"?
   controleer('de app heeft Google nooit om een controlevraag (OPTIONS) gevraagd', google.opties === 0 && google.posts.every((p) => p.soort.startsWith('text/plain')));
   const tellingen = nep.vindMap('Tellingen', map).inhoud;
-  controleer('twee Excel-bestanden in de map Tellingen (geen dubbele door het opnieuw proberen)',
-    tellingen.length === 2 && tellingen.every((b) => /^telling_\d{4}-\d\d-\d\d_\d\d-\d\d_Test-Teller_\w{4}\.xlsx$/.test(b.naam)), tellingen.map((b) => b.naam).join());
+  controleer('drie Excel-bestanden in de map Tellingen (geen dubbele door het opnieuw proberen)',
+    tellingen.length === 3 && tellingen.every((b) => /^telling_\d{4}-\d\d-\d\d_\d\d-\d\d_Test-Teller_\w{4}\.xlsx$/.test(b.naam)), tellingen.map((b) => b.naam).join());
 
   const boek = nep.vindBoek('Alle tellingen', map);
   const tabs = boek.getSheets().map((b) => b.naam);
   controleer('spreadsheet heeft de tabbladen Ingestuurd, Regels en Onbekend', gelijk([...tabs].sort(), ['Ingestuurd', 'Onbekend', 'Regels']), tabs.join());
   const regels = boek.getSheetByName('Regels').rijen();
   const zonderTijd = regels.slice(1).map((r) => [r[2], r[3], r[4], r[5], r[6], r[7]]);
-  controleer('verzamelblad Regels: kop en vier regels van twee tellingen',
+  controleer('verzamelblad Regels: kop en vijf regels van drie tellingen, niets dubbel',
     gelijk(regels[0], ['Datum', 'Tijd', 'Naam', 'MPlus-nummer', 'Artikelnummer', 'Barcode', 'Omschrijving', 'Aantal', 'Geteld om', 'Telling']) &&
     gelijk(zonderTijd, [
       ['Test Teller', 1005, '00045', '18690576029001', 'TESTDOOS ÇAY 12X500G', 15],
       ['Test Teller', 1001, 'A-1001', BEKEND, 'TESTPRODUCT THEE 100G', 17],
       ['Test Teller', 1004, 'A-1004', '5449000000996', 'TESTPRODUCT COLA TRAY 24X', 9],
       ['Test Teller', 1001, 'A-1001', BEKEND, 'TESTPRODUCT THEE 100G', 40],
+      ['Test Teller', 1002, 'A-1002', '5012345678900', 'TESTPRODUCT RIJST 1KG', 8],
     ]), JSON.stringify(regels));
-  controleer('datum, tijd en tellingnummer staan op elke regel', regels.slice(1).every((r) => /^\d{4}-\d\d-\d\d$/.test(r[0]) && /^\d\d:\d\d$/.test(r[1]) && /^\d\d:\d\d$/.test(r[8]) && /^\d{8}-\d{6}-\w{4}$/.test(r[9])), JSON.stringify(regels[1]));
+  controleer('datum, tijd en tellingnummer staan op elke regel', regels.slice(1).every((r) => /^\d{4}-\d\d-\d\d$/.test(r[0]) && /^\d\d:\d\d$/.test(r[1]) && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(r[8]) && /^\d{8}-\d{6}-\w{4}$/.test(r[9])), JSON.stringify(regels[1]));
   const onbekend = boek.getSheetByName('Onbekend').rijen();
   controleer('verzamelblad Onbekend: barcodes blijven tekst, ook met nullen vooraan',
     gelijk(onbekend.slice(1).map((r) => [r[2], r[3], r[4]]), [['Test Teller', '00123', 2], ['Test Teller', VREEMD, 4]]), JSON.stringify(onbekend));
   const ingestuurd = boek.getSheetByName('Ingestuurd').rijen();
-  controleer('logboek Ingestuurd: twee tellingen met bestandsnaam, link en aantal regels',
-    ingestuurd.length === 3 && ingestuurd[1][4] === 5 && ingestuurd[2][4] === 1 && ingestuurd.slice(1).every((r) => r[2].endsWith('.xlsx') && r[3].startsWith('https://')), JSON.stringify(ingestuurd));
+  controleer('logboek Ingestuurd: drie tellingen met bestandsnaam, link en aantal regels',
+    ingestuurd.length === 4 && ingestuurd[1][4] === 5 && ingestuurd[2][4] === 1 && ingestuurd[3][4] === 1 && ingestuurd.slice(1).every((r) => r[2].endsWith('.xlsx') && r[3].startsWith('https://')), JSON.stringify(ingestuurd));
 
   // 12. Het Excel-bestand zelf
   const xlsxPad = path.join(WERKMAP, 'eerste.xlsx');
@@ -465,8 +535,27 @@ async function test() {
   controleer('Excel: tabblad Onbekend met de onbekende barcodes',
     gelijk(excel.Onbekend[0], ['Barcode', 'Aantal', 'Geteld om']) && gelijk(excel.Onbekend.slice(1).map((r) => r.slice(0, 2)), [['00123', 2], [VREEMD, 4]]), JSON.stringify(excel.Onbekend));
 
-  // 13. Geen verbinding en de site is onbereikbaar: de app opent toch
+  // 13. Er komt een nieuwe versie van de app op de site: die neemt het in één keer over
   await pagina.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 15000 });
+  await pagina.reload(); // zoals op de teldag: de app was al eerder geopend
+  await pagina.waitForSelector('#scan:not([disabled])');
+  await pagina.click('#menu-knop');
+  const oudeVersie = await tekst('#menu-versie');
+  site.nieuweVersie = true;
+  await pagina.evaluate(() => {
+    window.nogDeOude = true;
+    return navigator.serviceWorker.getRegistration().then((r) => r.update());
+  });
+  await wacht(3000);
+  controleer('nieuwe versie staat klaar, maar de pagina wordt niet onderbroken zolang iemand ergens mee bezig is', await pagina.evaluate(() => window.nogDeOude === true));
+  await pagina.click('#menu-terug');
+  await pagina.waitForFunction(() => window.nogDeOude === undefined && document.getElementById('opstart')?.hidden, null, { timeout: 15000 });
+  await pagina.waitForSelector('#scan:not([disabled])');
+  await pagina.click('#menu-knop');
+  controleer('terug op het startscherm laadt de nieuwe versie vanzelf', oudeVersie !== 'v99.9' && (await tekst('#menu-versie')) === 'v99.9', `${oudeVersie} -> ${await tekst('#menu-versie')}`);
+  await pagina.click('#menu-terug');
+
+  // 14. Geen verbinding en de site is onbereikbaar: de app opent toch
   stilleFouten = true;
   google.stand = 'uit';
   await new Promise((klaar) => {

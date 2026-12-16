@@ -42,16 +42,29 @@ export function bewaar(staat) {
 
 // De app is op deze telefoon ook in een ander tabblad gebruikt.
 export function eldersGewijzigd() {
-  return lees() !== eigenTekst;
+  const nu = lees();
+  // Leeg betekent: gewist of onleesbaar. Dan is wat dit tabblad weet het enige exemplaar.
+  return nu !== null && nu !== eigenTekst;
 }
 
 let dbBelofte = null;
 function db() {
   dbBelofte ||= new Promise((klaar, mislukt) => {
+    // Op sommige telefoons blijft openen hangen; dan niet eeuwig wachten.
+    const klok = setTimeout(() => mislukt(new Error('opslag reageert niet')), 4000);
     const verzoek = indexedDB.open('telling', 1);
     verzoek.onupgradeneeded = () => verzoek.result.createObjectStore('kv');
-    verzoek.onsuccess = () => klaar(verzoek.result);
-    verzoek.onerror = () => mislukt(verzoek.error);
+    verzoek.onsuccess = () => {
+      clearTimeout(klok);
+      klaar(verzoek.result);
+    };
+    verzoek.onerror = verzoek.onblocked = () => {
+      clearTimeout(klok);
+      mislukt(verzoek.error);
+    };
+  }).catch((fout) => {
+    dbBelofte = null;
+    throw fout;
   });
   return dbBelofte;
 }
@@ -76,7 +89,7 @@ export async function dbZet(sleutel, waarde) {
       const tx = d.transaction('kv', 'readwrite');
       tx.objectStore('kv').put(waarde, sleutel);
       tx.oncomplete = klaar;
-      tx.onerror = () => mislukt(tx.error);
+      tx.onerror = tx.onabort = () => mislukt(tx.error);
     });
     return true;
   } catch {

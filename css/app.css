@@ -2,6 +2,8 @@
    Alles met "inline" en "start/end" draait vanzelf om bij talen van rechts naar links. */
 
 body.app {
+  /* Twee keer snel tikken (bijvoorbeeld 1 en nog eens 1) mag het scherm niet vergroten. */
+  touch-action: manipulation;
   min-height: 100vh;
   min-height: 100dvh;
   overscroll-behavior: none;
@@ -681,6 +683,47 @@ body.app {
 .dialoog-knoppen .knop {
   min-height: 3.4rem;
   font-size: 1.15rem;
+}
+
+/* Mededeling met één knop: die krijgt de hele breedte. */
+#dialoog-nee[hidden] + .knop {
+  grid-column: 1 / -1;
+}
+
+/* Zichtbaar zolang de app nog niet gestart is; na een paar tellen komt er een knop bij. */
+.opstart {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 1.25rem;
+  color: var(--grijs);
+}
+
+.opstart p {
+  margin: 0;
+}
+
+.opstart a {
+  padding: 0.9rem 1.4rem;
+  border-radius: 0.9rem;
+  background: var(--groen);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  opacity: 0;
+  animation: opstart-knop 0.3s 6s forwards;
+}
+
+@keyframes opstart-knop {
+  to {
+    opacity: 1;
+  }
 }
 
 .al.alleen-tekst .schakel {

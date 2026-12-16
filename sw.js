@@ -1,11 +1,16 @@
-// Zorgt dat de app ook opent als de verbinding even wegvalt.
+// Zorgt dat de app meteen opent, ook met een slechte of geen verbinding.
 //
-// Eigen bestanden: eerst het net proberen (zo komt een nieuwe versie meteen
-// door), maar niet langer dan een paar tellen wachten; anders de bewaarde kopie.
-// Verzoeken naar andere adressen (de ontvanger in Google) blijven onaangeroerd.
+// De bestanden van de app worden als één geheel op de telefoon bewaard en van
+// daaruit getoond. Een nieuwe versie wordt op de achtergrond compleet
+// opgehaald en neemt het daarna in één keer over; de pagina laadt dan zelf
+// opnieuw op een rustig moment. Zo draait er nooit een mengsel van oud en nieuw.
+//
+// VERSIE wordt gezet door tools/versie.js en verandert zodra een van de
+// bestanden uit SCHIL verandert. Verzoeken naar andere adressen (de ontvanger
+// in Google) blijven onaangeroerd.
 
-const KAST = 'telling-1';
-const WACHT_MS = 3000;
+const VERSIE = 'e0305bff68';
+const KAST = 'telling-' + VERSIE;
 const SCHIL = [
   './',
   'css/basis.css',
@@ -27,7 +32,8 @@ self.addEventListener('install', (gebeurtenis) => {
   gebeurtenis.waitUntil(
     caches
       .open(KAST)
-      .then((kast) => kast.addAll(SCHIL))
+      // 'reload': echt van de site halen, niet uit het geheugen van de browser.
+      .then((kast) => kast.addAll(SCHIL.map((pad) => new Request(pad, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -36,7 +42,7 @@ self.addEventListener('activate', (gebeurtenis) => {
   gebeurtenis.waitUntil(
     caches
       .keys()
-      .then((namen) => Promise.all(namen.filter((naam) => naam !== KAST).map((naam) => caches.delete(naam))))
+      .then((namen) => Promise.all(namen.filter((naam) => naam.startsWith('telling-') && naam !== KAST).map((naam) => caches.delete(naam))))
       .then(() => self.clients.claim())
   );
 });
@@ -44,21 +50,10 @@ self.addEventListener('activate', (gebeurtenis) => {
 self.addEventListener('fetch', (gebeurtenis) => {
   const verzoek = gebeurtenis.request;
   if (verzoek.method !== 'GET' || new URL(verzoek.url).origin !== self.location.origin) return;
-  gebeurtenis.respondWith(antwoord(verzoek));
+  gebeurtenis.respondWith(
+    caches
+      .open(KAST)
+      .then((kast) => kast.match(verzoek, { ignoreSearch: true }))
+      .then((bewaard) => bewaard || fetch(verzoek))
+  );
 });
-
-async function antwoord(verzoek) {
-  const kast = await caches.open(KAST);
-  const bewaard = await kast.match(verzoek, { ignoreSearch: true });
-  // De scanner zelf verandert niet tussendoor: meteen uit de kast.
-  if (bewaard && new URL(verzoek.url).pathname.includes('/vendor/')) return bewaard;
-
-  const vers = fetch(verzoek, { cache: 'no-cache' }).then((nieuw) => {
-    if (nieuw.ok) kast.put(verzoek, nieuw.clone());
-    return nieuw;
-  });
-  if (!bewaard) return vers;
-
-  const opTijd = await Promise.race([vers.catch(() => null), new Promise((klaar) => setTimeout(() => klaar(null), WACHT_MS))]);
-  return opTijd && opTijd.ok ? opTijd : bewaard;
-}
