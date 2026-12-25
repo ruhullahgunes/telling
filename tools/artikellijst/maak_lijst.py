@@ -17,6 +17,12 @@ Uitvoer:
   --rapport  Excel met de artikelen waar in MPlus iets aan de barcode of het
              artikelnummer mankeert
 
+Weglaten wat niet geteld wordt:
+  --zonder-subgroep NAAM   alle artikelen uit die subgroep (mag vaker)
+  --zonder-verpakkingen    trays, dozen en multipacks (24X330ML) waarvan het losse
+                           artikel (330ML) met dezelfde naam ook bestaat
+  --weggelaten             Excel met wat is weggelaten en welke verpakkingen blijven
+
 Prijzen, leveranciers en voorraad uit de export komen niet in artikelen.json.
 
 Voorbeelden:
@@ -28,9 +34,11 @@ import argparse
 import collections
 import csv
 import datetime as dt
+import difflib
 import json
 import re
 import sys
+import unicodedata
 
 
 def lees_export(pad):
@@ -104,6 +112,70 @@ def soort_zonder_barcode(rij):
     return "Los product"
 
 
+# --- verpakkingen (tray, doos, multipack) en hun losse artikel -----------------
+
+EENHEID = {"ML": ("v", 1), "CL": ("v", 10), "DL": ("v", 100), "L": ("v", 1000), "LT": ("v", 1000), "LTR": ("v", 1000),
+           "G": ("g", 1), "GR": ("g", 1), "GRAM": ("g", 1), "KG": ("g", 1000)}
+MAAT = r"(\d+(?:[.,]\d+)?)\s?(ML|CL|DL|LTR|LT|L|GRAM|GR|G|KG)\b"
+VERPAKKING = re.compile(r"(?<![\dX,.])(\d{1,3})\s?X\s?" + MAAT)
+LOSSE_MAAT = re.compile(r"(?<![\dX,.])" + MAAT)
+AFMETING = re.compile(r"\d\s?X\s?\d+(?:[.,]\d+)?\s?X\s?\d")
+VULWOORD = {"TRAY"}
+
+
+def plat(tekst):
+    tekst = unicodedata.normalize("NFD", tekst.upper())
+    return "".join(c for c in tekst if not unicodedata.combining(c))
+
+
+def maat(hoeveel, eenheid):
+    soort, keer = EENHEID[eenheid]
+    return soort, round(float(hoeveel.replace(",", ".")) * keer, 3)
+
+
+def woorden(tekst):
+    return [w for w in re.split(r"[^A-Z0-9]+", tekst) if w and w not in VULWOORD]
+
+
+def koppel_verpakkingen(rijen):
+    """Zoekt bij elk verpakkingsartikel (bv. COLA 24X330ML) het losse artikel (COLA 330ML).
+
+    Geeft een lijst van (rij, aantal_per_verpakking, oordeel, losse_rij_of_None). Oordeel:
+      'zeker'    zelfde woorden en zelfde maat (20CL = 200ML)
+      'twijfel'  zelfde merk en maat, maar een andere naam: kan een andere smaak zijn
+      'geen'     geen los artikel van dat merk in die maat
+    """
+    pakken, lossen = [], collections.defaultdict(list)
+    for r in rijen:
+        naam = plat(r["Omschrijving"])
+        if AFMETING.search(naam):
+            continue
+        m = VERPAKKING.search(naam)
+        if m and int(m.group(1)) >= 2:
+            pakken.append((r, int(m.group(1)), maat(m.group(2), m.group(3)), woorden(naam[: m.start()] + " " + naam[m.end():])))
+            continue
+        if re.search(r"\d\s?X\s?\d", naam):
+            continue  # een ander soort "X" (4X4, 8X30ST): niet als los artikel rekenen
+        m = LOSSE_MAAT.search(naam)
+        if m:
+            lossen[maat(m.group(1), m.group(2))].append((r, woorden(naam[: m.start()] + " " + naam[m.end():])))
+
+    uit = []
+    for r, aantal, mt, rest in pakken:
+        beste, score = None, 0.0
+        for los, losrest in lossen.get(mt, []):
+            if sorted(losrest) == sorted(rest) or "".join(losrest) == "".join(rest):
+                beste, score = los, 1.0
+                break
+            if not rest or not losrest or losrest[0] != rest[0]:
+                continue
+            gelijkenis = difflib.SequenceMatcher(None, " ".join(rest), " ".join(losrest)).ratio()
+            if gelijkenis > score:
+                beste, score = los, gelijkenis
+        uit.append((r, aantal, "zeker" if score == 1.0 else "twijfel" if beste else "geen", beste))
+    return uit
+
+
 def schrijf_rapport(pad, tabbladen):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -147,6 +219,11 @@ def main():
     basis.add_argument("--vorige", help="vorige artikelen.json")
     p.add_argument("--uit", required=True, help="artikelen.json om te schrijven")
     p.add_argument("--rapport", help="Excel met te herstellen artikelen")
+    p.add_argument("--zonder-subgroep", action="append", default=[], metavar="NAAM",
+                   help="artikelen uit deze subgroep weglaten (mag vaker, bv. 'Manav Urunleri')")
+    p.add_argument("--zonder-verpakkingen", action="store_true",
+                   help="trays, dozen en multipacks weglaten waarvan het losse artikel ook bestaat")
+    p.add_argument("--weggelaten", help="Excel met wat is weggelaten, en de verpakkingen die zijn gebleven")
     a = p.parse_args()
     if not (a.alles or a.basis_excel or a.vorige):
         p.error("geef --alles, --basis-excel of --vorige")
@@ -162,6 +239,14 @@ def main():
     grens = max(datum(r["Aanmaak"]) for r in (in_basis or export))
     nieuw = [r for r in export if r["Nummer"] not in basis_barcodes and datum(r["Aanmaak"]) > grens]
     gekozen = export if a.alles else in_basis + nieuw
+
+    # Weglaten wat niet geteld wordt.
+    subgroepen = {g.strip().lower() for g in a.zonder_subgroep}
+    weg_groep = [r for r in gekozen if r.get("Subgroep", "").strip().lower() in subgroepen]
+    gekozen = [r for r in gekozen if r.get("Subgroep", "").strip().lower() not in subgroepen]
+    koppels = koppel_verpakkingen(gekozen)
+    weg_pak = {r["Nummer"] for r, _, oordeel, _ in koppels if oordeel == "zeker"} if a.zonder_verpakkingen else set()
+    gekozen = [r for r in gekozen if r["Nummer"] not in weg_pak]
 
     # Welke barcode hoort nu bij welk artikel (over de hele export)?
     eigenaar = collections.defaultdict(set)
@@ -235,6 +320,33 @@ def main():
             ],
         )
 
+    if a.weggelaten:
+        schoon = lambda r: " ".join(r["Omschrijving"].split())
+        kop_pak = ["MPlus-nummer", "Artikelnummer", "Barcode", "Omschrijving", "Per verpakking", "Los artikel", "Artikelnummer los", "Barcode los"]
+
+        def pakregels(oordeel):
+            return sorted(
+                ([int(r["Nummer"]), r["artnr"], r["Barcode"].strip(), schoon(r), n,
+                  schoon(los) if los else "", los["artnr"] if los else "", los["Barcode"].strip() if los else ""]
+                 for r, n, o, los in koppels if o == oordeel),
+                key=lambda x: plat(x[3]),
+            )
+
+        weg = "Weggelaten uit de app" if a.zonder_verpakkingen else "Niet weggelaten"
+        schrijf_rapport(
+            a.weggelaten,
+            [
+                ("Weg - groep", "Weggelaten uit de app: alle artikelen uit deze subgroepen.",
+                 ["MPlus-nummer", "Artikelnummer", "Barcode", "Omschrijving", "Hoofdgroep", "Subgroep"],
+                 sorted(([int(r["Nummer"]), r["artnr"], r["Barcode"].strip(), schoon(r), r.get("Hoofdgroep", ""), r.get("Subgroep", "")] for r in weg_groep), key=lambda x: (x[5], plat(x[3])))),
+                ("Weg - verpakking", weg + ": verpakkingen waarvan het losse artikel met dezelfde naam en maat bestaat. Tel de losse stuks op het losse artikel.", kop_pak, pakregels("zeker")),
+                ("Blijft - twijfel", "Blijft in de app: er is een los artikel van hetzelfde merk en dezelfde maat, maar met een andere naam (kan een andere smaak zijn). Zelf nakijken.", kop_pak, pakregels("twijfel")),
+                ("Blijft - geen los artikel", "Blijft in de app: van dit product bestaat alleen de verpakking. Tel hier het aantal verpakkingen.", kop_pak, pakregels("geen")),
+            ],
+        )
+
+    print(f"weggelaten: {len(weg_groep)} uit subgroepen, {len(weg_pak)} verpakkingen met een los artikel; "
+          f"verpakkingen die blijven: {sum(1 for k in koppels if k[2] == 'twijfel')} twijfel, {sum(1 for k in koppels if k[2] == 'geen')} zonder los artikel")
     print(f"export: {len(export)} artikelen")
     print(f"basis: {len(basis_barcodes)}, waarvan {len(in_basis)} nog in de export en {len(vervallen)} vervallen")
     print(f"nieuwste artikel in de basis aangemaakt op {grens:%d-%m-%Y %H:%M}; daarna aangemaakt: {len(nieuw)}")
