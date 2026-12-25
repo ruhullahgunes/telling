@@ -264,7 +264,7 @@ $('lijst-knop').onclick = () => toon('lijst');
 $('scan').onclick = () => openCamera();
 $('intikken').onclick = () => openBarcodeBlad();
 
-/* ---------- zoeken: producten zonder barcode ---------- */
+/* ---------- zoeken op naam: voor producten die niet te scannen zijn ---------- */
 
 function tekenZoek() {
   const waarde = $('zoek').value.trim();
@@ -276,7 +276,7 @@ function tekenZoek() {
   ul.textContent = '';
   if (!zoekt) return;
 
-  const { rijen, meer } = artikelen.zoekZonderBarcode(waarde);
+  const { rijen, meer } = artikelen.zoekNaam(waarde);
   for (const artikel of rijen) {
     const li = document.createElement('li');
     const knop = document.createElement('button');
@@ -291,7 +291,7 @@ function tekenZoek() {
     const sub = document.createElement('span');
     sub.className = 'regel-sub';
     sub.dir = 'ltr';
-    sub.textContent = artikel.artnr;
+    sub.textContent = [artikel.artnr, artikel.streep].filter(Boolean).join(' · ');
     tekst.append(naam, sub);
     knop.append(tekst);
     // Al geteld in deze lijst? Dan staat het aantal erbij.
@@ -305,6 +305,7 @@ function tekenZoek() {
     }
     knop.onclick = () => {
       $('zoek').blur();
+      // Zonder barcode op de regel: zo is later te zien dat het product op naam is gekozen.
       openAantal(artikel, '');
     };
     li.append(knop);

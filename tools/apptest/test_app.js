@@ -444,14 +444,18 @@ async function test() {
   controleer('zoekbalk staat boven de scanknop', (await pagina.getAttribute('#zoek', 'placeholder')) === 'Zoek product zonder barcode' &&
     (await pagina.locator('#zoek').boundingBox()).y < (await pagina.locator('#scan').boundingBox()).y);
   await pagina.fill('#zoek', 'ui');
-  controleer('zoeken op een deel van de naam geeft de producten zonder barcode', gelijk(await zoekRijen(), ['KIST LENTE UI 14ST', 'KIST RODE UI 10KG']) && !(await zichtbaar('#scan')), (await zoekRijen()).join(' | '));
+  controleer('zoeken op een deel van de naam', gelijk(await zoekRijen(), ['KIST LENTE UI 14ST', 'KIST RODE UI 10KG']) && !(await zichtbaar('#scan')), (await zoekRijen()).join(' | '));
   await foto('19a-zoeken');
   await pagina.fill('#zoek', 'mais');
   controleer('zoeken gaat zonder accenten en hoofdletters', gelijk(await zoekRijen(), ['MAÏS LOS']), (await zoekRijen()).join(' | '));
   await pagina.fill('#zoek', 'agf-08');
   controleer('zoeken op artikelnummer kan ook', gelijk(await zoekRijen(), ['KIST RODE UI 10KG']), (await zoekRijen()).join(' | '));
   await pagina.fill('#zoek', 'thee');
-  controleer('een product met barcode komt niet in de zoekresultaten: dat moet gescand worden', (await zoekRijen()).length === 0 && (await tekst('#zoek-melding')).startsWith('Niets gevonden'));
+  controleer('een product met barcode is ook te vinden, met de barcode erbij', gelijk(await zoekRijen(), ['TESTPRODUCT THEE 100G']) && (await tekst('#zoek-rijen .regel-sub')) === 'A-1001 · ' + BEKEND, await tekst('#zoek-rijen .regel-sub'));
+  await pagina.fill('#zoek', 'cola ui');
+  controleer('niets gevonden geeft een duidelijke melding', (await zoekRijen()).length === 0 && (await tekst('#zoek-melding')).startsWith('Niets gevonden'));
+  await pagina.fill('#zoek', 'st');
+  controleer('bij gelijke treffers staan producten zonder barcode bovenaan', gelijk((await zoekRijen()).slice(0, 3), ['KIST LENTE UI 14ST', 'KIST RODE UI 10KG', 'TESTDOOS ÇAY 12X500G']) && (await zoekRijen()).length === 7, (await zoekRijen()).join(' | '));
   await pagina.click('#zoek-wis');
   controleer('kruisje maakt het zoekveld leeg en de scanknop is terug', (await pagina.inputValue('#zoek')) === '' && (await zichtbaar('#scan')) && !(await zichtbaar('#zoek-uit')));
   await pagina.fill('#zoek', 'ui lente');
