@@ -17,6 +17,8 @@ const VRAAG_VANAF = 1000; // boven dit aantal eerst navragen: tikfout?
 const FLITS_MS = 1400;
 const CAMERA_STIL_MS = 3 * 60 * 1000; // camera uit als er zo lang niets gebeurt
 const OPNIEUW_NA_MS = 30 * 1000;
+// Zo vaak kijkt een telefoon waar de app open blijft staan hooguit of er een nieuwe artikellijst is.
+const lijstKijkMs = () => (location.hostname === 'localhost' && Number(localStorage.getItem('lijstkijk'))) || 60 * 1000;
 const STUUR_POGINGEN = 3;
 const STUUR_PAUZE_MS = 5000;
 const STUUR_WACHT_MS = 100 * 1000; // de ontvanger wacht zelf tot een minuut op zijn beurt
@@ -84,6 +86,7 @@ function toon(scherm) {
   document.querySelectorAll('.scherm').forEach((el) => (el.hidden = el.id !== 's-' + scherm));
   window.scrollTo(0, 0);
   if (scherm === 'start') tekenStart();
+  if (scherm === 'start') kijkNaarNieuweLijst();
   if (scherm === 'lijst') tekenLijst();
   if (scherm === 'menu') tekenMenu();
   if (scherm === 'lijst' || scherm === 'menu') bewaakTerug();
@@ -189,9 +192,20 @@ async function haalJson(url, wachtMs = 30000) {
   }
 }
 
+// De app haalt de lijst op bij het openen. Blijft hij open staan (of komt hij terug uit de
+// achtergrond), dan moet een nieuwe lijst uit Drive toch aankomen.
+let lijstGekeken = 0;
+function kijkNaarNieuweLijst() {
+  if (!lijstGeladen || bezigMetLaden || !navigator.onLine || Date.now() - lijstGekeken < lijstKijkMs()) return;
+  laadArtikelen().then(() => {
+    if (schermNu === 'start') tekenZoek();
+  });
+}
+
 async function laadArtikelen(forceer = false) {
   if (bezigMetLaden) return;
   bezigMetLaden = true;
+  lijstGekeken = Date.now();
   laadFout = null;
   tekenLaadstatus();
   try {
@@ -446,6 +460,7 @@ document.addEventListener('visibilitychange', () => {
     if (scanner) sluitCamera();
   } else if (!haalBijAlsNodig()) {
     verstuurWachtrij();
+    kijkNaarNieuweLijst();
   }
 });
 

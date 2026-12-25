@@ -620,6 +620,22 @@ async function test() {
   controleer('Excel: tabblad Onbekend met de onbekende barcodes',
     gelijk(excel.Onbekend[0], ['Barcode', 'Aantal', 'Geteld om']) && gelijk(excel.Onbekend.slice(1).map((r) => r.slice(0, 2)), [['00123', 2], [VREEMD, 4]]), JSON.stringify(excel.Onbekend));
 
+  // Een nieuwe artikellijst in Drive komt ook aan op een telefoon waar de app open is blijven staan
+  const lijstBestand = map.inhoud.find((b) => b.naam === 'artikelen.json');
+  lijstBestand.inhoud = Buffer.from(JSON.stringify({ ...ARTIKELEN, artikelen: ARTIKELEN.artikelen.slice(0, 10) }));
+  lijstBestand.bijgewerkt = new Date(lijstBestand.bijgewerkt.getTime() + 60000);
+  await pagina.evaluate(() => localStorage.setItem('lijstkijk', '1'));
+  await pagina.click('#menu-knop');
+  await pagina.click('#menu-terug'); // terug op het startscherm: de app kijkt of er een nieuwe lijst is
+  await pagina.click('#menu-knop');
+  await pagina.waitForSelector('#menu-artikelen-nu:has-text("10 ")', { timeout: 10000 }).catch(() => {});
+  controleer('nieuwe artikellijst komt binnen zonder de app opnieuw te openen', (await tekst('#menu-artikelen-nu')).startsWith('10 '), await tekst('#menu-artikelen-nu'));
+  await pagina.click('#menu-terug');
+  await pagina.fill('#zoek', 'proefbrood');
+  controleer('en zoeken gebruikt meteen de nieuwe lijst', (await pagina.locator('#zoek-rijen li').count()) === 0 && (await tekst('#zoek-melding')).startsWith('Niets gevonden'));
+  await pagina.click('#zoek-wis');
+  await pagina.evaluate(() => localStorage.removeItem('lijstkijk'));
+
   // 13. Er komt een nieuwe versie van de app op de site: die neemt het in één keer over
   await pagina.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 15000 });
   await pagina.reload(); // zoals op de teldag: de app was al eerder geopend
