@@ -263,6 +263,52 @@ body.app {
   font-size: 2.2rem;
 }
 
+/* Start: zoeken naar een product zonder barcode */
+
+.zoek {
+  position: relative;
+}
+
+.zoek .veld {
+  padding-inline-end: 3.2rem;
+  font-size: 1.15rem;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #fff;
+}
+
+.zoek-wis {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: 0;
+  width: 3.2rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: var(--grijs);
+}
+
+[dir="ltr"] .zoek-wis { right: 0; }
+[dir="rtl"] .zoek-wis { left: 0; }
+
+.zoek-melding {
+  margin: 0.9rem 0 0;
+  color: var(--grijs);
+}
+
+/* Zodra er iets getypt is: resultaten bovenaan, de scanknop even weg. */
+.zoekt .midden {
+  justify-content: flex-start;
+}
+
+.zoekt #scan,
+.zoekt #intikken {
+  display: none;
+}
+
 /* Lijst */
 
 .regels {

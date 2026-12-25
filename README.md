@@ -11,6 +11,8 @@ geen app-store nodig.
 2. Op **Scannen** drukken en de barcode in het kader houden.
 3. Aantal intikken. De camera blijft open voor het volgende product.
    - Een product dat al geteld is: erbij optellen of vervangen.
+   - Een product zonder barcode in de artikellijst: boven de scanknop op naam of
+     artikelnummer zoeken en aantikken. Producten met barcode staan daar niet bij.
    - Een barcode die niet in de artikellijst staat: toch tellen; die komt
      apart op het tabblad *Onbekend*.
 4. De lijst nakijken (aantallen wijzigen, regels weghalen) en op **Akkoord en
@@ -31,7 +33,7 @@ werkt de app door en wordt de lijst verstuurd zodra er weer internet is.
 | `index.html`, `css/app.css` | De schermen van de app |
 | `js/app.js` | De logica: schermen, lijst, insturen |
 | `js/scanner.js` | Camera openen en barcodes lezen (EAN-13, EAN-8, UPC, ITF-14, Code 128) |
-| `js/artikelen.js` | Artikellijst en opzoeken van een barcode |
+| `js/artikelen.js` | Artikellijst, opzoeken van een barcode, zoeken op naam (producten zonder barcode) |
 | `js/teksten.js` | Alle teksten in vijf talen |
 | `js/opslag.js` | Bewaren op de telefoon |
 | `js/xlsx.js` | Excel-bestand maken |

@@ -37,6 +37,9 @@ const ARTIKELEN = {
     [1003, 'A-1003', 'TESTPRODUCT COLA BLIK', ['5449000000996']],
     [1004, 'A-1004', 'TESTPRODUCT COLA TRAY 24X', ['5449000000996']],
     [1005, '00045', 'TESTDOOS ÇAY 12X500G', ['18690576029001']],
+    [1006, 'AGF-06', 'KIST LENTE UI 14ST', []],
+    [1007, 'AGF-07', 'MAÏS LOS', []],
+    [1008, 'AGF-08', 'KIST RODE UI 10KG', []],
   ],
 };
 
@@ -235,7 +238,7 @@ async function test() {
   // Taal wisselen via instellingen
   await pagina.click('#menu-knop');
   await pagina.waitForSelector('#s-menu:not([hidden])');
-  controleer('instellingen tonen het aantal producten', (await tekst('#menu-artikelen-nu')).includes('5'));
+  controleer('instellingen tonen het aantal producten', (await tekst('#menu-artikelen-nu')).includes('8'));
   await foto('06-menu-ar');
   await pagina.click('#menu-taal');
   await pagina.click('#talen button:has-text("Nederlands")');
@@ -435,11 +438,48 @@ async function test() {
   await tik('40');
   await pagina.click('#toets-ok');
   await pagina.waitForSelector('#blad', { state: 'hidden' });
+
+  // Zoeken op naam: alleen voor producten zonder barcode
+  const zoekRijen = () => pagina.locator('#zoek-rijen .regel-naam').allTextContents();
+  controleer('zoekbalk staat boven de scanknop', (await pagina.getAttribute('#zoek', 'placeholder')) === 'Zoek product zonder barcode' &&
+    (await pagina.locator('#zoek').boundingBox()).y < (await pagina.locator('#scan').boundingBox()).y);
+  await pagina.fill('#zoek', 'ui');
+  controleer('zoeken op een deel van de naam geeft de producten zonder barcode', gelijk(await zoekRijen(), ['KIST LENTE UI 14ST', 'KIST RODE UI 10KG']) && !(await zichtbaar('#scan')), (await zoekRijen()).join(' | '));
+  await foto('19a-zoeken');
+  await pagina.fill('#zoek', 'mais');
+  controleer('zoeken gaat zonder accenten en hoofdletters', gelijk(await zoekRijen(), ['MAÏS LOS']), (await zoekRijen()).join(' | '));
+  await pagina.fill('#zoek', 'agf-08');
+  controleer('zoeken op artikelnummer kan ook', gelijk(await zoekRijen(), ['KIST RODE UI 10KG']), (await zoekRijen()).join(' | '));
+  await pagina.fill('#zoek', 'thee');
+  controleer('een product met barcode komt niet in de zoekresultaten: dat moet gescand worden', (await zoekRijen()).length === 0 && (await tekst('#zoek-melding')).startsWith('Niets gevonden'));
+  await pagina.click('#zoek-wis');
+  controleer('kruisje maakt het zoekveld leeg en de scanknop is terug', (await pagina.inputValue('#zoek')) === '' && (await zichtbaar('#scan')) && !(await zichtbaar('#zoek-uit')));
+  await pagina.fill('#zoek', 'ui lente');
+  await pagina.click('#zoek-rijen button');
+  await pagina.waitForSelector('#blad-naam:has-text("KIST LENTE UI 14ST")');
+  controleer('gekozen product opent het cijferblad met naam en artikelnummer', (await tekst('#blad-kop')) === 'Hoeveel stuks?' && (await tekst('#blad-sub')) === 'AGF-06');
+  await pagina.click('#blad-sluit');
+  controleer('annuleren laat de zoekresultaten staan', gelijk(await zoekRijen(), ['KIST LENTE UI 14ST']) && (await regelsNu()).length === 1);
+  await pagina.click('#zoek-rijen button');
+  await tik('6');
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#blad', { state: 'hidden' });
+  controleer('product zonder barcode staat in de lijst; het zoekveld is weer leeg', gelijk(await regelsNu(), [[1006, '', 6], [1001, BEKEND, 40]]) && (await pagina.inputValue('#zoek')) === '' && (await zichtbaar('#scan')), JSON.stringify(await regelsNu()));
+  await pagina.fill('#zoek', 'lente');
+  controleer('al geteld: het aantal staat bij het zoekresultaat', (await tekst('#zoek-rijen .regel-aantal')) === '6');
+  await pagina.click('#zoek-rijen button');
+  await pagina.waitForSelector('#blad-al:not([hidden])');
+  await tik('4');
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#blad', { state: 'hidden' });
+  controleer('nog een keer hetzelfde product: erbij opgeteld', gelijk(await regelsNu(), [[1006, '', 10], [1001, BEKEND, 40]]), JSON.stringify(await regelsNu()));
+
   await pagina.click('#lijst-knop');
+  controleer('in de lijst staat het product zonder barcode met alleen het artikelnummer', (await tekst('#regels li:first-child .regel-sub')) === 'AGF-06');
   await pagina.click('#akkoord');
   await pagina.click('#dialoog-ja');
   await pagina.waitForSelector('#klaar-titel:has-text("Ingestuurd")', { timeout: 15000 });
-  controleer('met verbinding: meteen "Ingestuurd"', (await tekst('#klaar-tekst')).includes('Aantal producten: 1'));
+  controleer('met verbinding: meteen "Ingestuurd"', (await tekst('#klaar-tekst')).includes('Aantal producten: 2'));
   await foto('19-ingestuurd');
   await pagina.click('#nieuwe-lijst');
 
@@ -500,12 +540,13 @@ async function test() {
   controleer('spreadsheet heeft de tabbladen Ingestuurd, Regels en Onbekend', gelijk([...tabs].sort(), ['Ingestuurd', 'Onbekend', 'Regels']), tabs.join());
   const regels = boek.getSheetByName('Regels').rijen();
   const zonderTijd = regels.slice(1).map((r) => [r[2], r[3], r[4], r[5], r[6], r[7]]);
-  controleer('verzamelblad Regels: kop en vijf regels van drie tellingen, niets dubbel',
+  controleer('verzamelblad Regels: kop en zes regels van drie tellingen, niets dubbel',
     gelijk(regels[0], ['Datum', 'Tijd', 'Naam', 'MPlus-nummer', 'Artikelnummer', 'Barcode', 'Omschrijving', 'Aantal', 'Geteld om', 'Telling']) &&
     gelijk(zonderTijd, [
       ['Test Teller', 1005, '00045', '18690576029001', 'TESTDOOS ÇAY 12X500G', 15],
       ['Test Teller', 1001, 'A-1001', BEKEND, 'TESTPRODUCT THEE 100G', 17],
       ['Test Teller', 1004, 'A-1004', '5449000000996', 'TESTPRODUCT COLA TRAY 24X', 9],
+      ['Test Teller', 1006, 'AGF-06', '', 'KIST LENTE UI 14ST', 10],
       ['Test Teller', 1001, 'A-1001', BEKEND, 'TESTPRODUCT THEE 100G', 40],
       ['Test Teller', 1002, 'A-1002', '5012345678900', 'TESTPRODUCT RIJST 1KG', 8],
     ]), JSON.stringify(regels));
@@ -515,7 +556,7 @@ async function test() {
     gelijk(onbekend.slice(1).map((r) => [r[2], r[3], r[4]]), [['Test Teller', '00123', 2], ['Test Teller', VREEMD, 4]]), JSON.stringify(onbekend));
   const ingestuurd = boek.getSheetByName('Ingestuurd').rijen();
   controleer('logboek Ingestuurd: drie tellingen met bestandsnaam, link en aantal regels',
-    ingestuurd.length === 4 && ingestuurd[1][4] === 5 && ingestuurd[2][4] === 1 && ingestuurd[3][4] === 1 && ingestuurd.slice(1).every((r) => r[2].endsWith('.xlsx') && r[3].startsWith('https://')), JSON.stringify(ingestuurd));
+    ingestuurd.length === 4 && ingestuurd[1][4] === 5 && ingestuurd[2][4] === 2 && ingestuurd[3][4] === 1 && ingestuurd.slice(1).every((r) => r[2].endsWith('.xlsx') && r[3].startsWith('https://')), JSON.stringify(ingestuurd));
 
   // 12. Het Excel-bestand zelf
   const xlsxPad = path.join(WERKMAP, 'eerste.xlsx');

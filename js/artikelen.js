@@ -5,6 +5,7 @@
 
 let lijst = [];
 let perBarcode = new Map();
+let zonderBarcode = null; // wordt pas gemaakt als iemand zoekt
 
 // Vergelijken gaat zonder voorloopnullen: dezelfde streepjescode wordt soms
 // met en soms zonder nul ervoor opgeslagen of gelezen.
@@ -13,6 +14,7 @@ const kaal = (barcode) => String(barcode).replace(/^0+/, '');
 export function zetLijst(data) {
   lijst = Array.isArray(data?.artikelen) ? data.artikelen : [];
   perBarcode = new Map();
+  zonderBarcode = null;
   lijst.forEach((artikel, i) => {
     for (const barcode of artikel[3] || []) {
       const sleutel = kaal(barcode);
@@ -54,4 +56,29 @@ export function zoek(waarde, soort) {
     }
   }
   return [];
+}
+
+// Voor het zoeken op naam: kleine letters, zonder accenten (MAÏS = mais, ÇAY = cay, ı = i).
+const plat = (tekst) => String(tekst).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+
+// Zoekt op omschrijving of artikelnummer, alleen in producten zonder barcode: die kun je
+// niet scannen. Elk getypt woord moet erin voorkomen. Geeft hooguit `max` producten terug.
+export function zoekZonderBarcode(tekst, max = 30) {
+  const woorden = plat(tekst).split(/\s+/).filter(Boolean);
+  if (!woorden.length) return { rijen: [], meer: false };
+  zonderBarcode ??= lijst
+    .filter((artikel) => !(artikel[3] || []).length)
+    .map((artikel) => ({ artikel: { nummer: artikel[0], artnr: artikel[1], naam: artikel[2] }, naam: plat(artikel[2]), artnr: plat(artikel[1]) }))
+    .sort((a, b) => (a.naam < b.naam ? -1 : a.naam > b.naam ? 1 : 0));
+  const heel = woorden.join(' ');
+  const gevonden = [];
+  for (const rij of zonderBarcode) {
+    if (!woorden.every((woord) => rij.naam.includes(woord) || rij.artnr.includes(woord))) continue;
+    // Bovenaan wat met de getypte tekst begint, dan waar een woord ermee begint, dan de rest.
+    const begin = ' ' + rij.naam;
+    const rang = rij.naam.startsWith(heel) || rij.artnr === heel ? 0 : woorden.every((woord) => begin.includes(' ' + woord)) ? 1 : 2;
+    gevonden.push({ rang, artikel: rij.artikel });
+  }
+  gevonden.sort((a, b) => a.rang - b.rang);
+  return { rijen: gevonden.slice(0, max).map((g) => g.artikel), meer: gevonden.length > max };
 }

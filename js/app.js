@@ -73,9 +73,13 @@ function vertaal() {
   document.documentElement.dir = taal.rtl ? 'rtl' : 'ltr';
   document.querySelectorAll('[data-t]').forEach((el) => (el.textContent = t(el.dataset.t)));
   $('toets-ok').textContent = t('ok');
+  $('zoek').placeholder = t('zoek.veld');
+  $('zoek').setAttribute('aria-label', t('zoek.veld'));
+  $('zoek-wis').setAttribute('aria-label', t('zoek.wis'));
 }
 
 function toon(scherm) {
+  if (scherm !== 'start') $('zoek').value = '';
   schermNu = scherm;
   document.querySelectorAll('.scherm').forEach((el) => (el.hidden = el.id !== 's-' + scherm));
   window.scrollTo(0, 0);
@@ -233,6 +237,7 @@ function tekenLaadstatus() {
   }
   $('scan').disabled = !lijstGeladen;
   $('intikken').disabled = !lijstGeladen;
+  $('zoek').disabled = !lijstGeladen;
 }
 
 $('laad-knop').onclick = () => laadArtikelen();
@@ -244,6 +249,7 @@ function tekenStart() {
   werkTellersBij();
   tekenLaadstatus();
   tekenWachtrij();
+  tekenZoek();
 }
 
 function tekenWachtrij() {
@@ -257,6 +263,67 @@ $('menu-knop').onclick = () => toon('menu');
 $('lijst-knop').onclick = () => toon('lijst');
 $('scan').onclick = () => openCamera();
 $('intikken').onclick = () => openBarcodeBlad();
+
+/* ---------- zoeken: producten zonder barcode ---------- */
+
+function tekenZoek() {
+  const waarde = $('zoek').value.trim();
+  const zoekt = waarde.length > 0 && lijstGeladen;
+  $('s-start').classList.toggle('zoekt', zoekt);
+  $('zoek-wis').hidden = !$('zoek').value;
+  $('zoek-uit').hidden = !zoekt;
+  const ul = $('zoek-rijen');
+  ul.textContent = '';
+  if (!zoekt) return;
+
+  const { rijen, meer } = artikelen.zoekZonderBarcode(waarde);
+  for (const artikel of rijen) {
+    const li = document.createElement('li');
+    const knop = document.createElement('button');
+    knop.type = 'button';
+    knop.className = 'regel';
+    const tekst = document.createElement('span');
+    tekst.className = 'regel-tekst';
+    const naam = document.createElement('span');
+    naam.className = 'regel-naam';
+    naam.dir = 'ltr';
+    naam.textContent = artikel.naam;
+    const sub = document.createElement('span');
+    sub.className = 'regel-sub';
+    sub.dir = 'ltr';
+    sub.textContent = artikel.artnr;
+    tekst.append(naam, sub);
+    knop.append(tekst);
+    // Al geteld in deze lijst? Dan staat het aantal erbij.
+    const geteld = regels().find((r) => r.sleutel === sleutelVan(artikel, ''));
+    if (geteld) {
+      const aantal = document.createElement('span');
+      aantal.className = 'regel-aantal';
+      aantal.dir = 'ltr';
+      aantal.textContent = String(geteld.aantal);
+      knop.append(aantal);
+    }
+    knop.onclick = () => {
+      $('zoek').blur();
+      openAantal(artikel, '');
+    };
+    li.append(knop);
+    ul.append(li);
+  }
+  $('zoek-melding').textContent = rijen.length === 0 ? t('zoek.niets') : meer ? t('zoek.meer') : '';
+  $('zoek-melding').hidden = rijen.length > 0 && !meer;
+}
+
+$('zoek').addEventListener('input', tekenZoek);
+// De zoektoets op het toetsenbord: alleen het toetsenbord weg, de resultaten staan er al.
+$('zoek').addEventListener('keydown', (gebeurtenis) => {
+  if (gebeurtenis.key === 'Enter') $('zoek').blur();
+});
+$('zoek-wis').onclick = () => {
+  $('zoek').value = '';
+  tekenZoek();
+  $('zoek').focus();
+};
 $('wachtrij-knop').onclick = () => verstuurWachtrij();
 
 /* ---------- camera ---------- */
@@ -552,6 +619,7 @@ async function bevestigInvoer() {
   }
   bewaar();
   const naam = modus === 'wijzig' ? '' : artikel ? artikel.naam : t('onbekend.titel');
+  $('zoek').value = '';
   sluitBlad();
   if (scanner && naam) flits(`${aantal} × ${naam}`);
 }

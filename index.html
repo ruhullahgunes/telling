@@ -79,6 +79,16 @@
     </div>
     <p id="melding" class="melding" role="alert" hidden></p>
     <div class="midden">
+      <div class="zoek">
+        <input id="zoek" class="veld" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="60">
+        <button id="zoek-wis" class="zoek-wis" type="button" hidden>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <div id="zoek-uit" class="zoek-uit" hidden>
+        <ul id="zoek-rijen" class="regels"></ul>
+        <p id="zoek-melding" class="zoek-melding" hidden></p>
+      </div>
       <button id="scan" class="knop reus" type="button">
         <svg viewBox="0 0 48 32" width="96" height="64" fill="currentColor" aria-hidden="true"><path d="M2 2h3v28H2zM8 2h1.5v28H8zM12 2h4v28h-4zM18.5 2h1.5v28h-1.5zM22 2h3v28h-3zM27.5 2h1.5v28h-1.5zM31 2h4v28h-4zM37 2h1.5v28H37zM41 2h1.5v28H41zM44 2h2v28h-2z"/></svg>
         <span data-t="scan"></span>
