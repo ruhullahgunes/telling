@@ -19,6 +19,7 @@ Uitvoer:
 
 Weglaten wat niet geteld wordt:
   --zonder-subgroep NAAM   alle artikelen uit die subgroep (mag vaker)
+  --zonder-artikelen       de artikelnummers uit een tekstbestand
   --zonder-verpakkingen    trays, dozen en multipacks (24X330ML) waarvan het losse
                            artikel (330ML) met dezelfde naam ook bestaat
   --weggelaten             Excel met wat is weggelaten en welke verpakkingen blijven
@@ -262,6 +263,8 @@ def main():
     p.add_argument("--rapport", help="Excel met te herstellen artikelen")
     p.add_argument("--zonder-subgroep", action="append", default=[], metavar="NAAM",
                    help="artikelen uit deze subgroep weglaten (mag vaker, bv. 'Manav Urunleri')")
+    p.add_argument("--zonder-artikelen", metavar="BESTAND",
+                   help="tekstbestand met artikelnummers die weggelaten worden (één per regel; na het nummer mag uitleg staan)")
     p.add_argument("--zonder-verpakkingen", action="store_true",
                    help="trays, dozen en multipacks weglaten waarvan het losse artikel ook bestaat")
     p.add_argument("--weggelaten", help="Excel met wat is weggelaten, en de verpakkingen die zijn gebleven")
@@ -286,6 +289,15 @@ def main():
     subgroepen = {g.strip().lower() for g in a.zonder_subgroep}
     weg_groep = [r for r in gekozen if r.get("Subgroep", "").strip().lower() in subgroepen]
     gekozen = [r for r in gekozen if r.get("Subgroep", "").strip().lower() not in subgroepen]
+    weg_los = []
+    if a.zonder_artikelen:
+        with open(a.zonder_artikelen, encoding="utf-8-sig") as f:
+            nummers = {regel.split()[0].upper() for regel in f if regel.strip() and not regel.startswith("#")}
+        onbekend = nummers - {r["artnr"].strip().upper() for r in gekozen}
+        if onbekend:
+            print(f"let op: {len(onbekend)} artikelnummers uit --zonder-artikelen staan niet (meer) in de lijst: {', '.join(sorted(onbekend))}")
+        weg_los = [r for r in gekozen if r["artnr"].strip().upper() in nummers]
+        gekozen = [r for r in gekozen if r["artnr"].strip().upper() not in nummers]
     koppels = koppel_verpakkingen(gekozen)
     weg_pak = {r["Nummer"] for r, _, oordeel, _ in koppels if oordeel == "zeker"} if a.zonder_verpakkingen else set()
     # Wat in --verpakkingen staat blijft altijd, net als het artikel waar een doos naar verwijst.
@@ -387,13 +399,16 @@ def main():
                 ("Weg - groep", "Weggelaten uit de app: alle artikelen uit deze subgroepen.",
                  ["MPlus-nummer", "Artikelnummer", "Barcode", "Omschrijving", "Hoofdgroep", "Subgroep"],
                  sorted(([int(r["Nummer"]), r["artnr"], r["Barcode"].strip(), schoon(r), r.get("Hoofdgroep", ""), r.get("Subgroep", "")] for r in weg_groep), key=lambda x: (x[5], plat(x[3])))),
+                ("Weg - opgegeven", "Weggelaten uit de app: artikelen die apart zijn opgegeven.",
+                 ["MPlus-nummer", "Artikelnummer", "Barcode", "Omschrijving", "Hoofdgroep", "Subgroep"],
+                 sorted(([int(r["Nummer"]), r["artnr"], r["Barcode"].strip(), schoon(r), r.get("Hoofdgroep", ""), r.get("Subgroep", "")] for r in weg_los), key=lambda x: plat(x[3]))),
                 ("Weg - verpakking", weg + ": verpakkingen waarvan het losse artikel met dezelfde naam en maat bestaat. Tel de losse stuks op het losse artikel.", kop_pak, pakregels("zeker")),
                 ("Blijft - twijfel", "Blijft in de app: er is een los artikel van hetzelfde merk en dezelfde maat, maar met een andere naam (kan een andere smaak zijn). Zelf nakijken.", kop_pak, pakregels("twijfel")),
                 ("Blijft - geen los artikel", "Blijft in de app: van dit product bestaat alleen de verpakking. Tel hier het aantal verpakkingen.", kop_pak, pakregels("geen")),
             ],
         )
 
-    print(f"weggelaten: {len(weg_groep)} uit subgroepen, {len(weg_pak)} verpakkingen met een los artikel; "
+    print(f"weggelaten: {len(weg_los)} opgegeven artikelen, {len(weg_groep)} uit subgroepen, {len(weg_pak)} verpakkingen met een los artikel; "
           f"verpakkingen die blijven: {sum(1 for k in koppels if k[2] == 'twijfel')} twijfel, {sum(1 for k in koppels if k[2] == 'geen')} zonder los artikel")
     if apart:
         print(f"aparte verpakkingen: {sum(1 for e in apart.values() if 'per' in e)} alleen als verpakking, {sum(1 for e in apart.values() if 'als' in e)} tellen als losse stuks")
