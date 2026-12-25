@@ -34,6 +34,15 @@ Trays en dozen die de app apart moet behandelen (--verpakkingen, csv met puntkom
   F00001;24;;            bestaat alleen als verpakking: de app vraagt "Hoeveel verpakkingen?"
   F00002;45;F00003;9     een doos telt als 9 stuks van artikel F00003
 
+Eigen aanpassingen (--eigen, csv met puntkomma's):
+
+  actie;artikelnummer;omschrijving;hoort_bij;per
+  naam;F00001;MERK SADE 200ML;;              het artikel krijgt in de app deze naam
+  nieuw;F00002-LOS;MERK FRIS 200ML;F00002;24 een los artikel dat in MPlus niet bestaat: 1 stuk
+                                             is 1/24 van F00002. Het krijgt nummer 900000 +
+                                             het MPlus-nummer van F00002 en heeft geen barcode.
+  Deze artikelen blijven altijd in de lijst, ook met --verkocht.
+
 Prijzen, leveranciers en voorraad uit de export komen niet in artikelen.json.
 
 Voorbeelden:
@@ -206,6 +215,35 @@ def lees_verkocht(pad):
     return {nummer for nummer, aantal in totaal.items() if aantal > 0}
 
 
+EIGEN_VANAF = 900000  # nummers van artikelen die niet in MPlus bestaan
+
+
+def lees_eigen(pad, export):
+    """Leest het csv van --eigen. Geeft (namen, nieuw): {artnr: naam} en een lijst nieuwe artikelen."""
+    per_artnr = collections.defaultdict(list)
+    for r in export:
+        per_artnr[r["artnr"].strip().upper()].append(r)
+    namen, nieuw = {}, []
+    with open(pad, encoding="utf-8-sig", newline="") as f:
+        for regel, rij in enumerate(csv.DictReader(f, delimiter=";"), 2):
+            actie = (rij.get("actie") or "").strip().lower()
+            if not actie:
+                continue
+            artnr, naam = rij["artikelnummer"].strip(), " ".join(rij["omschrijving"].split())
+            if actie == "naam":
+                if len(per_artnr.get(artnr.upper(), [])) != 1:
+                    sys.exit(f"--eigen regel {regel}: artikelnummer {artnr!r} komt niet precies één keer voor in de export")
+                namen[artnr.upper()] = naam
+            elif actie == "nieuw":
+                bron = per_artnr.get(rij["hoort_bij"].strip().upper(), [])
+                if len(bron) != 1 or artnr.upper() in per_artnr:
+                    sys.exit(f"--eigen regel {regel}: hoort_bij moet één bestaand artikel zijn en het nieuwe artikelnummer mag nog niet bestaan")
+                nieuw.append({"nummer": EIGEN_VANAF + int(bron[0]["Nummer"]), "artnr": artnr, "naam": naam, "bron": bron[0], "per": int(rij["per"])})
+            else:
+                sys.exit(f"--eigen regel {regel}: actie moet 'naam' of 'nieuw' zijn")
+    return namen, nieuw
+
+
 def lees_verpakkingen(pad, rijen):
     """Leest het csv van --verpakkingen. Geeft {nummer: {'per': n}} of {nummer: {'als': nummer, 'keer': n}}."""
     per_artnr = collections.defaultdict(list)
@@ -288,6 +326,8 @@ def main():
                    help="artikelen uit deze subgroep weglaten (mag vaker, bv. 'Manav Urunleri')")
     p.add_argument("--zonder-artikelen", metavar="BESTAND",
                    help="tekstbestand met artikelnummers die weggelaten worden (één per regel; na het nummer mag uitleg staan)")
+    p.add_argument("--eigen", metavar="BESTAND",
+                   help="csv met eigen aanpassingen: een andere naam in de app, of een los artikel dat in MPlus niet bestaat")
     p.add_argument("--verkocht", action="append", default=[], metavar="BESTAND",
                    help="verkoopoverzicht uit MPlus (csv); alleen artikelen die daarin verkocht zijn blijven (mag vaker)")
     p.add_argument("--nieuw-sinds", metavar="DD-MM-JJJJ",
@@ -301,6 +341,10 @@ def main():
         p.error("geef --alles, --basis-excel of --vorige")
 
     export = lees_export(a.export)
+    eigen_namen, eigen_nieuw = lees_eigen(a.eigen, export) if a.eigen else ({}, [])
+    for r in export:
+        if r["artnr"].strip().upper() in eigen_namen:
+            r["Omschrijving"] = eigen_namen[r["artnr"].strip().upper()]
     per_nummer = {r["Nummer"]: r for r in export}
     basis_barcodes = basis_uit_excel(a.basis_excel) if a.basis_excel else basis_uit_json(a.vorige) if a.vorige else {}
 
@@ -340,6 +384,7 @@ def main():
             if r["Nummer"] in weg_pak and r["Nummer"] in verkocht:
                 verkocht.add(los["Nummer"])
         houden = set(apart) | {str(e["als"]) for e in apart.values() if "als" in e}
+        houden |= {r["Nummer"] for r in gekozen if r["artnr"].strip().upper() in eigen_namen}
         sinds = dt.datetime.strptime(a.nieuw_sinds, "%d-%m-%Y") if a.nieuw_sinds else None
         blijft = lambda r: r["Nummer"] in verkocht or r["Nummer"] in houden or (sinds and datum(r["Aanmaak"]) >= sinds)
         weg_onverkocht = [r for r in gekozen if not blijft(r)]
@@ -369,6 +414,8 @@ def main():
         if r["Nummer"] in apart:
             artikel.append(apart[r["Nummer"]])
         artikelen.append(artikel)
+    for e in eigen_nieuw:
+        artikelen.append([e["nummer"], e["artnr"], e["naam"], []])
     artikelen.sort(key=lambda x: x[0])
 
     with open(a.uit, "w", encoding="utf-8") as f:
@@ -439,6 +486,10 @@ def main():
                 ("Weg - groep", "Weggelaten uit de app: alle artikelen uit deze subgroepen.",
                  ["MPlus-nummer", "Artikelnummer", "Barcode", "Omschrijving", "Hoofdgroep", "Subgroep"],
                  sorted(([int(r["Nummer"]), r["artnr"], r["Barcode"].strip(), schoon(r), r.get("Hoofdgroep", ""), r.get("Subgroep", "")] for r in weg_groep), key=lambda x: (x[5], plat(x[3])))),
+                ("Eigen artikelen", "Artikelen in de app die in MPlus niet bestaan, en artikelen met een andere naam in de app. Bij een eigen artikel is 1 stuk een deel van het MPlus-artikel waar het bij hoort.",
+                 ["Nummer in de telling", "Artikelnummer in de telling", "Naam in de app", "Hoort bij MPlus-nummer", "Hoort bij artikelnummer", "Naam in MPlus", "Stuks per verpakking"],
+                 [[e["nummer"], e["artnr"], e["naam"], int(e["bron"]["Nummer"]), e["bron"]["artnr"], schoon(e["bron"]), e["per"]] for e in eigen_nieuw]
+                 + [[int(r["Nummer"]), r["artnr"], schoon(r), int(r["Nummer"]), r["artnr"], "(zelfde artikel, andere naam in de app)", 1] for r in export if r["artnr"].strip().upper() in eigen_namen]),
                 ("Weg - opgegeven", "Weggelaten uit de app: artikelen die apart zijn opgegeven.",
                  ["MPlus-nummer", "Artikelnummer", "Barcode", "Omschrijving", "Hoofdgroep", "Subgroep"],
                  sorted(([int(r["Nummer"]), r["artnr"], r["Barcode"].strip(), schoon(r), r.get("Hoofdgroep", ""), r.get("Subgroep", "")] for r in weg_los), key=lambda x: plat(x[3]))),
@@ -455,6 +506,8 @@ def main():
         print(f"niet verkocht en daarom weggelaten: {len(weg_onverkocht)}")
     print(f"weggelaten: {len(weg_los)} opgegeven artikelen, {len(weg_groep)} uit subgroepen, {len(weg_pak)} verpakkingen met een los artikel; "
           f"verpakkingen die blijven: {sum(1 for k in koppels if k[2] == 'twijfel')} twijfel, {sum(1 for k in koppels if k[2] == 'geen')} zonder los artikel")
+    if a.eigen:
+        print(f"eigen aanpassingen: {len(eigen_nieuw)} nieuwe artikelen, {len(eigen_namen)} met een andere naam")
     if apart:
         print(f"aparte verpakkingen: {sum(1 for e in apart.values() if 'per' in e)} alleen als verpakking, {sum(1 for e in apart.values() if 'als' in e)} tellen als losse stuks")
     print(f"export: {len(export)} artikelen")
