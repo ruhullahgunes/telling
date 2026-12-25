@@ -1,10 +1,15 @@
 // De artikellijst en het opzoeken van een gescande barcode.
 //
 // Formaat van de lijst (zie tools/artikellijst/maak_lijst.py):
-//   { artikelen: [[nummer, artikelnummer, omschrijving, [barcode, ...]], ...] }
+//   { artikelen: [[nummer, artikelnummer, omschrijving, [barcode, ...], extra?], ...] }
+//
+// extra is er alleen bij een tray of doos die apart behandeld wordt:
+//   { per: 24 }            dit artikel bestaat alleen als verpakking: tel verpakkingen
+//   { als: 1234, keer: 9 } deze verpakking telt als 9 stuks van artikel 1234
 
 let lijst = [];
 let perBarcode = new Map();
+let perNummer = new Map();
 let opNaam = null; // voor zoeken op naam; wordt pas gemaakt als iemand zoekt
 
 // Vergelijken gaat zonder voorloopnullen: dezelfde streepjescode wordt soms
@@ -14,8 +19,10 @@ const kaal = (barcode) => String(barcode).replace(/^0+/, '');
 export function zetLijst(data) {
   lijst = Array.isArray(data?.artikelen) ? data.artikelen : [];
   perBarcode = new Map();
+  perNummer = new Map();
   opNaam = null;
   lijst.forEach((artikel, i) => {
+    perNummer.set(artikel[0], i);
     for (const barcode of artikel[3] || []) {
       const sleutel = kaal(barcode);
       if (!sleutel) continue;
@@ -27,6 +34,19 @@ export function zetLijst(data) {
 }
 
 export const aantal = () => lijst.length;
+
+// Het artikel waarop geteld wordt. `streep` is de eerste barcode (of ''). `pak` is er alleen
+// bij een verpakking: { per } = tel verpakkingen van dit artikel zelf, { naam, artnr, keer } =
+// deze verpakking telt als `keer` stuks van het artikel dat hier teruggegeven wordt.
+function artikelOp(i) {
+  const [nummer, artnr, naam, barcodes, extra] = lijst[i];
+  const streep = (barcodes || [])[0] || '';
+  if (extra && extra.keer > 1 && perNummer.has(extra.als) && extra.als !== nummer) {
+    const doel = lijst[perNummer.get(extra.als)];
+    return { nummer: doel[0], artnr: doel[1], naam: doel[2], streep, pak: { naam, artnr, keer: extra.keer } };
+  }
+  return { nummer, artnr, naam, streep, pak: extra && extra.per > 1 ? { per: extra.per } : null };
+}
 
 // UPC-E is een verkorte UPC-A; in de lijst staat de lange vorm.
 function upcE(code) {
@@ -52,7 +72,7 @@ export function zoek(waarde, soort) {
     if (!kandidaat) continue;
     const gevonden = perBarcode.get(kaal(kandidaat));
     if (gevonden) {
-      return gevonden.map((i) => ({ nummer: lijst[i][0], artnr: lijst[i][1], naam: lijst[i][2] }));
+      return gevonden.map(artikelOp);
     }
   }
   return [];
@@ -70,8 +90,8 @@ export function zoekNaam(tekst, max = 30) {
   const woorden = plat(tekst).split(/\s+/).filter(Boolean);
   if (!woorden.length) return { rijen: [], meer: false };
   opNaam ??= lijst
-    .map((artikel) => ({
-      artikel: { nummer: artikel[0], artnr: artikel[1], naam: artikel[2], streep: (artikel[3] || [])[0] || '' },
+    .map((artikel, i) => ({
+      artikel: artikelOp(i),
       naam: plat(artikel[2]),
       artnr: plat(artikel[1]),
     }))

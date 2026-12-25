@@ -14,6 +14,9 @@ geen app-store nodig.
    - Een product zonder barcode in de artikellijst: boven de scanknop op naam of
      artikelnummer zoeken en aantikken. Alle producten zijn te vinden; die zonder
      barcode staan bovenaan.
+   - Een tray of doos die in de artikellijst apart is aangemerkt: de app vraagt
+     "Hoeveel verpakkingen?" en rekent een doos zo nodig om naar losse stuks
+     (zie `tools/artikellijst/maak_lijst.py --verpakkingen`).
    - Een barcode die niet in de artikellijst staat: toch tellen; die komt
      apart op het tabblad *Onbekend*.
 4. De lijst nakijken (aantallen wijzigen, regels weghalen) en op **Akkoord en

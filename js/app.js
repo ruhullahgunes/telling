@@ -287,11 +287,11 @@ function tekenZoek() {
     const naam = document.createElement('span');
     naam.className = 'regel-naam';
     naam.dir = 'ltr';
-    naam.textContent = artikel.naam;
+    naam.textContent = artikel.pak?.naam || artikel.naam;
     const sub = document.createElement('span');
     sub.className = 'regel-sub';
     sub.dir = 'ltr';
-    sub.textContent = [artikel.artnr, artikel.streep].filter(Boolean).join(' · ');
+    sub.textContent = [artikel.pak?.artnr || artikel.artnr, artikel.streep].filter(Boolean).join(' · ');
     tekst.append(naam, sub);
     knop.append(tekst);
     // Al geteld in deze lijst? Dan staat het aantal erbij.
@@ -476,6 +476,7 @@ function sleutelVan(artikel, barcode) {
 
 function openKeuze(kandidaten, barcode) {
   invoer = { modus: 'keuze' };
+  $('blad-kop').classList.remove('pak');
   $('blad-kop').textContent = t('kies.titel');
   $('blad-naam').textContent = '';
   $('blad-sub').textContent = barcode;
@@ -487,7 +488,7 @@ function openKeuze(kandidaten, barcode) {
     knop.type = 'button';
     knop.className = 'keuze-knop';
     knop.dir = 'ltr';
-    knop.textContent = artikel.naam;
+    knop.textContent = artikel.pak?.naam || artikel.naam;
     knop.onclick = () => openAantal(artikel, barcode);
     vak.append(knop);
   }
@@ -500,13 +501,18 @@ function openKeuze(kandidaten, barcode) {
 function openAantal(artikel, barcode, wijzig = null) {
   const sleutel = wijzig ? wijzig.sleutel : sleutelVan(artikel, barcode);
   const bestaand = regels().find((r) => r.sleutel === sleutel) || null;
-  invoer = { modus: wijzig ? 'wijzig' : 'aantal', sleutel, artikel, barcode, bestaand, cijfers: '', optellen: !wijzig };
+  // Een tray of doos: `pak.per` = tel verpakkingen van dit artikel; `pak.keer` = elke verpakking
+  // telt als zoveel stuks van het artikel (een doos brood = 9 zakjes).
+  const pak = wijzig ? null : artikel?.pak || null;
+  invoer = { modus: wijzig ? 'wijzig' : 'aantal', sleutel, artikel, barcode, bestaand, cijfers: '', optellen: !wijzig, pak, keer: pak?.keer || 1 };
 
   const naam = wijzig ? wijzig.naam : artikel?.naam;
-  $('blad-kop').textContent = wijzig ? t('wijzig.titel') : naam ? t('aantal.titel') : t('onbekend.titel');
-  $('blad-naam').textContent = naam || '';
-  $('blad-sub').textContent = [wijzig ? wijzig.artnr : artikel?.artnr, barcode].filter(Boolean).join(' · ');
-  $('blad-tekst').textContent = !wijzig && !artikel ? t('onbekend.tekst') : '';
+  $('blad-kop').textContent = wijzig ? t('wijzig.titel') : pak ? t('pak.titel') : naam ? t('aantal.titel') : t('onbekend.titel');
+  $('blad-kop').classList.toggle('pak', Boolean(pak));
+  $('blad-naam').textContent = pak?.naam || naam || '';
+  $('blad-sub').textContent = [wijzig ? wijzig.artnr : pak?.artnr || artikel?.artnr, barcode].filter(Boolean).join(' · ');
+  $('blad-tekst').textContent = !wijzig && !artikel ? t('onbekend.tekst') : pak?.per ? t('pak.heel', { n: pak.per }) : '';
+  $('blad-tekst').removeAttribute('dir');
   $('blad-keuze').hidden = true;
   $('blad-invoer').hidden = false;
 
@@ -542,6 +548,7 @@ function openAantal(artikel, barcode, wijzig = null) {
 
 function openBarcodeBlad() {
   invoer = { modus: 'barcode', cijfers: '' };
+  $('blad-kop').classList.remove('pak');
   $('blad-kop').textContent = t('barcode.titel');
   $('blad-naam').textContent = '';
   $('blad-sub').textContent = '';
@@ -562,8 +569,15 @@ function tekenInvoer() {
   $('toets-ok').disabled = modus === 'barcode' ? cijfers.length < 3 : cijfers === '' || (Number(cijfers) === 0 && modus !== 'wijzig');
   $('erbij').classList.toggle('gekozen', optellen);
   $('vervang').classList.toggle('gekozen', !optellen);
+  const stuks = Number(cijfers) * (invoer.keer || 1);
   const toonWordt = modus === 'aantal' && bestaand && cijfers !== '';
-  $('wordt').textContent = toonWordt ? t('wordt', { n: optellen ? bestaand.aantal + Number(cijfers) : Number(cijfers) }) : '';
+  $('wordt').textContent = toonWordt ? t('wordt', { n: optellen ? bestaand.aantal + stuks : stuks }) : '';
+  // De som in beeld: 3 × DOOS = 27 × ZAKJE. Alleen tekens en namen, dus in elke taal gelijk.
+  if (invoer.pak?.keer) {
+    const n = Number(cijfers) || 1;
+    $('blad-tekst').dir = 'ltr';
+    $('blad-tekst').textContent = `${n} × ${invoer.pak.naam} = ${n * invoer.pak.keer} × ${invoer.artikel.naam}`;
+  }
 }
 
 function sluitBlad() {
@@ -590,8 +604,11 @@ async function bevestigInvoer() {
     return openAantal(gevonden[0] || null, waarde);
   }
 
-  const n = Number(invoer.cijfers);
-  if (n >= VRAAG_VANAF && !(await vraag(t('groot.vraag', { n }), t('ja'), t('nee')))) return;
+  const getikt = Number(invoer.cijfers);
+  if (getikt >= VRAAG_VANAF && !(await vraag(t(invoer.pak ? 'groot.vraag.pak' : 'groot.vraag', { n: getikt }), t('ja'), t('nee')))) return;
+  if (!invoer) return;
+  // Een verpakking die als losse stuks telt: omrekenen.
+  const n = getikt * (invoer.keer || 1);
   if (n === 0 && invoer.modus === 'wijzig' && !(await vraag(t('verwijder.vraag'), t('verwijderen'), t('terug')))) return;
   if (!invoer) return;
 

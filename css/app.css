@@ -514,6 +514,16 @@ body.app {
   font-weight: 600;
 }
 
+/* "Hoeveel verpakkingen?" moet opvallen: het is anders dan bij de meeste producten. */
+.blad-kop.pak {
+  color: #b45309;
+}
+
+.blad-tekst[dir="ltr"] {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .blad-naam {
   margin: 0.35rem 0 0;
   font-size: 1.35rem;

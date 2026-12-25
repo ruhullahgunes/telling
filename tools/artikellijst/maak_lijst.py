@@ -23,6 +23,12 @@ Weglaten wat niet geteld wordt:
                            artikel (330ML) met dezelfde naam ook bestaat
   --weggelaten             Excel met wat is weggelaten en welke verpakkingen blijven
 
+Trays en dozen die de app apart moet behandelen (--verpakkingen, csv met puntkomma's):
+
+  artikelnummer;per_verpakking;telt_als;keer
+  F00001;24;;            bestaat alleen als verpakking: de app vraagt "Hoeveel verpakkingen?"
+  F00002;45;F00003;9     een doos telt als 9 stuks van artikel F00003
+
 Prijzen, leveranciers en voorraad uit de export komen niet in artikelen.json.
 
 Voorbeelden:
@@ -176,6 +182,41 @@ def koppel_verpakkingen(rijen):
     return uit
 
 
+def lees_verpakkingen(pad, rijen):
+    """Leest het csv van --verpakkingen. Geeft {nummer: {'per': n}} of {nummer: {'als': nummer, 'keer': n}}."""
+    per_artnr = collections.defaultdict(list)
+    for r in rijen:
+        per_artnr[r["artnr"].strip().upper()].append(r)
+
+    def zoek(artnr, regel):
+        gevonden = per_artnr.get(artnr.strip().upper(), [])
+        if len(gevonden) != 1:
+            sys.exit(f"--verpakkingen regel {regel}: artikelnummer {artnr!r} komt {len(gevonden)} keer voor in de lijst voor de app")
+        return gevonden[0]
+
+    extra = {}
+    with open(pad, encoding="utf-8-sig", newline="") as f:
+        for regel, rij in enumerate(csv.DictReader(f, delimiter=";"), 2):
+            if not (rij.get("artikelnummer") or "").strip():
+                continue
+            pak = zoek(rij["artikelnummer"], regel)
+            if (rij.get("telt_als") or "").strip():
+                keer = int(rij["keer"])
+                los = zoek(rij["telt_als"], regel)
+                if keer < 2 or los is pak:
+                    sys.exit(f"--verpakkingen regel {regel}: keer moet 2 of meer zijn en telt_als een ander artikel")
+                extra[pak["Nummer"]] = {"als": int(los["Nummer"]), "keer": keer}
+            else:
+                per = int(rij["per_verpakking"])
+                if per < 2:
+                    sys.exit(f"--verpakkingen regel {regel}: per_verpakking moet 2 of meer zijn")
+                extra[pak["Nummer"]] = {"per": per}
+    doelen = {str(e["als"]) for e in extra.values() if "als" in e}
+    if doelen & set(extra):
+        sys.exit("--verpakkingen: een artikel waar een doos naar verwijst mag zelf geen aparte verpakking zijn")
+    return extra
+
+
 def schrijf_rapport(pad, tabbladen):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -224,6 +265,7 @@ def main():
     p.add_argument("--zonder-verpakkingen", action="store_true",
                    help="trays, dozen en multipacks weglaten waarvan het losse artikel ook bestaat")
     p.add_argument("--weggelaten", help="Excel met wat is weggelaten, en de verpakkingen die zijn gebleven")
+    p.add_argument("--verpakkingen", help="csv met trays en dozen die de app apart moet behandelen (zie hierboven)")
     a = p.parse_args()
     if not (a.alles or a.basis_excel or a.vorige):
         p.error("geef --alles, --basis-excel of --vorige")
@@ -246,6 +288,9 @@ def main():
     gekozen = [r for r in gekozen if r.get("Subgroep", "").strip().lower() not in subgroepen]
     koppels = koppel_verpakkingen(gekozen)
     weg_pak = {r["Nummer"] for r, _, oordeel, _ in koppels if oordeel == "zeker"} if a.zonder_verpakkingen else set()
+    # Wat in --verpakkingen staat blijft altijd, net als het artikel waar een doos naar verwijst.
+    apart = lees_verpakkingen(a.verpakkingen, gekozen) if a.verpakkingen else {}
+    weg_pak -= set(apart) | {str(e["als"]) for e in apart.values() if "als" in e}
     gekozen = [r for r in gekozen if r["Nummer"] not in weg_pak]
 
     # Welke barcode hoort nu bij welk artikel (over de hele export)?
@@ -268,7 +313,10 @@ def main():
             if gtin_klopt(oud) or (len(oud) in (11, 12) and gtin_klopt(oud.zfill(13))):
                 barcodes.append(oud)
                 extra += 1
-        artikelen.append([int(r["Nummer"]), r["artnr"].strip(), " ".join(r["Omschrijving"].split()), barcodes])
+        artikel = [int(r["Nummer"]), r["artnr"].strip(), " ".join(r["Omschrijving"].split()), barcodes]
+        if r["Nummer"] in apart:
+            artikel.append(apart[r["Nummer"]])
+        artikelen.append(artikel)
     artikelen.sort(key=lambda x: x[0])
 
     with open(a.uit, "w", encoding="utf-8") as f:
@@ -276,7 +324,7 @@ def main():
             {
                 "gemaakt": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
                 "nieuwste_basis": grens.strftime("%Y-%m-%d %H:%M"),
-                "kolommen": ["nummer", "artikelnummer", "omschrijving", "barcodes"],
+                "kolommen": ["nummer", "artikelnummer", "omschrijving", "barcodes", "verpakking (alleen bij trays en dozen)"],
                 "artikelen": artikelen,
             },
             f,
@@ -347,6 +395,8 @@ def main():
 
     print(f"weggelaten: {len(weg_groep)} uit subgroepen, {len(weg_pak)} verpakkingen met een los artikel; "
           f"verpakkingen die blijven: {sum(1 for k in koppels if k[2] == 'twijfel')} twijfel, {sum(1 for k in koppels if k[2] == 'geen')} zonder los artikel")
+    if apart:
+        print(f"aparte verpakkingen: {sum(1 for e in apart.values() if 'per' in e)} alleen als verpakking, {sum(1 for e in apart.values() if 'als' in e)} tellen als losse stuks")
     print(f"export: {len(export)} artikelen")
     print(f"basis: {len(basis_barcodes)}, waarvan {len(in_basis)} nog in de export en {len(vervallen)} vervallen")
     print(f"nieuwste artikel in de basis aangemaakt op {grens:%d-%m-%Y %H:%M}; daarna aangemaakt: {len(nieuw)}")

@@ -40,6 +40,9 @@ const ARTIKELEN = {
     [1006, 'AGF-06', 'KIST LENTE UI 14ST', []],
     [1007, 'AGF-07', 'MAÏS LOS', []],
     [1008, 'AGF-08', 'KIST RODE UI 10KG', []],
+    [1009, 'P-09', 'PROEFTRAY FRIS 24X250ML', ['111222333'], { per: 24 }],
+    [1010, 'P-10', 'PROEFDOOS BROOD 45X120G', ['444555666'], { als: 1011, keer: 9 }],
+    [1011, 'P-11', 'PROEFBROOD 5X120G', ['777888999']],
   ],
 };
 
@@ -238,7 +241,7 @@ async function test() {
   // Taal wisselen via instellingen
   await pagina.click('#menu-knop');
   await pagina.waitForSelector('#s-menu:not([hidden])');
-  controleer('instellingen tonen het aantal producten', (await tekst('#menu-artikelen-nu')).includes('8'));
+  controleer('instellingen tonen het aantal producten', (await tekst('#menu-artikelen-nu')).includes('11'));
   await foto('06-menu-ar');
   await pagina.click('#menu-taal');
   await pagina.click('#talen button:has-text("Nederlands")');
@@ -478,12 +481,47 @@ async function test() {
   await pagina.waitForSelector('#blad', { state: 'hidden' });
   controleer('nog een keer hetzelfde product: erbij opgeteld', gelijk(await regelsNu(), [[1006, '', 10], [1001, BEKEND, 40]]), JSON.stringify(await regelsNu()));
 
+  // Trays en dozen
+  await tikBarcodeIn('111222333');
+  await pagina.waitForSelector('#blad-naam:has-text("PROEFTRAY")');
+  controleer('artikel dat alleen als verpakking bestaat: de app vraagt om verpakkingen en zegt hoeveel erin zit',
+    (await tekst('#blad-kop')) === 'Hoeveel verpakkingen?' && (await tekst('#blad-tekst')).includes('1 verpakking = 24 stuks'), await tekst('#blad-tekst'));
+  await foto('19b-verpakking');
+  await tik('3');
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#blad', { state: 'hidden' });
+  controleer('het aantal verpakkingen staat op het verpakkingsartikel', gelijk((await regelsNu())[0], [1009, '111222333', 3]), JSON.stringify(await regelsNu()));
+
+  await tikBarcodeIn('444555666');
+  await pagina.waitForSelector('#blad-naam:has-text("PROEFDOOS")');
+  controleer('doos die als losse stuks telt: de som staat in beeld', (await tekst('#blad-kop')) === 'Hoeveel verpakkingen?' && (await tekst('#blad-tekst')) === '1 × PROEFDOOS BROOD 45X120G = 9 × PROEFBROOD 5X120G', await tekst('#blad-tekst'));
+  await tik('2');
+  controleer('de som rekent mee met wat je intikt', (await tekst('#blad-tekst')) === '2 × PROEFDOOS BROOD 45X120G = 18 × PROEFBROOD 5X120G', await tekst('#blad-tekst'));
+  await foto('19c-doos');
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#blad', { state: 'hidden' });
+  controleer('2 dozen staan als 18 stuks op het losse artikel', gelijk((await regelsNu())[0], [1011, '444555666', 18]), JSON.stringify(await regelsNu()));
+  await tikBarcodeIn('777888999');
+  await pagina.waitForSelector('#blad-al:not([hidden])');
+  controleer('het losse artikel zelf vraagt gewoon om stuks en kent de 18 al', (await tekst('#blad-kop')) === 'Hoeveel stuks?' && (await tekst('#al-tekst')).includes('18') && !(await zichtbaar('#blad-tekst')));
+  await tik('5');
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#blad', { state: 'hidden' });
+  await pagina.fill('#zoek', 'proefdoos');
+  await pagina.click('#zoek-rijen button');
+  await pagina.waitForSelector('#blad-al:not([hidden])');
+  await tik('1');
+  controleer('nog een doos erbij via zoeken: 23 + 9 = 32', (await tekst('#wordt')).includes('32'), await tekst('#wordt'));
+  await pagina.click('#toets-ok');
+  await pagina.waitForSelector('#blad', { state: 'hidden' });
+  controleer('losse stuks en dozen samen op één regel', gelijk((await regelsNu()).slice(0, 2), [[1011, '444555666', 32], [1009, '111222333', 3]]), JSON.stringify(await regelsNu()));
+
   await pagina.click('#lijst-knop');
-  controleer('in de lijst staat het product zonder barcode met alleen het artikelnummer', (await tekst('#regels li:first-child .regel-sub')) === 'AGF-06');
+  controleer('in de lijst staat het product zonder barcode met alleen het artikelnummer', (await tekst('#regels li:nth-child(3) .regel-sub')) === 'AGF-06');
   await pagina.click('#akkoord');
   await pagina.click('#dialoog-ja');
   await pagina.waitForSelector('#klaar-titel:has-text("Ingestuurd")', { timeout: 15000 });
-  controleer('met verbinding: meteen "Ingestuurd"', (await tekst('#klaar-tekst')).includes('Aantal producten: 2'));
+  controleer('met verbinding: meteen "Ingestuurd"', (await tekst('#klaar-tekst')).includes('Aantal producten: 4'));
   await foto('19-ingestuurd');
   await pagina.click('#nieuwe-lijst');
 
@@ -544,12 +582,14 @@ async function test() {
   controleer('spreadsheet heeft de tabbladen Ingestuurd, Regels en Onbekend', gelijk([...tabs].sort(), ['Ingestuurd', 'Onbekend', 'Regels']), tabs.join());
   const regels = boek.getSheetByName('Regels').rijen();
   const zonderTijd = regels.slice(1).map((r) => [r[2], r[3], r[4], r[5], r[6], r[7]]);
-  controleer('verzamelblad Regels: kop en zes regels van drie tellingen, niets dubbel',
+  controleer('verzamelblad Regels: kop en acht regels van drie tellingen, niets dubbel',
     gelijk(regels[0], ['Datum', 'Tijd', 'Naam', 'MPlus-nummer', 'Artikelnummer', 'Barcode', 'Omschrijving', 'Aantal', 'Geteld om', 'Telling']) &&
     gelijk(zonderTijd, [
       ['Test Teller', 1005, '00045', '18690576029001', 'TESTDOOS ÇAY 12X500G', 15],
       ['Test Teller', 1001, 'A-1001', BEKEND, 'TESTPRODUCT THEE 100G', 17],
       ['Test Teller', 1004, 'A-1004', '5449000000996', 'TESTPRODUCT COLA TRAY 24X', 9],
+      ['Test Teller', 1011, 'P-11', '444555666', 'PROEFBROOD 5X120G', 32],
+      ['Test Teller', 1009, 'P-09', '111222333', 'PROEFTRAY FRIS 24X250ML', 3],
       ['Test Teller', 1006, 'AGF-06', '', 'KIST LENTE UI 14ST', 10],
       ['Test Teller', 1001, 'A-1001', BEKEND, 'TESTPRODUCT THEE 100G', 40],
       ['Test Teller', 1002, 'A-1002', '5012345678900', 'TESTPRODUCT RIJST 1KG', 8],
@@ -560,7 +600,7 @@ async function test() {
     gelijk(onbekend.slice(1).map((r) => [r[2], r[3], r[4]]), [['Test Teller', '00123', 2], ['Test Teller', VREEMD, 4]]), JSON.stringify(onbekend));
   const ingestuurd = boek.getSheetByName('Ingestuurd').rijen();
   controleer('logboek Ingestuurd: drie tellingen met bestandsnaam, link en aantal regels',
-    ingestuurd.length === 4 && ingestuurd[1][4] === 5 && ingestuurd[2][4] === 2 && ingestuurd[3][4] === 1 && ingestuurd.slice(1).every((r) => r[2].endsWith('.xlsx') && r[3].startsWith('https://')), JSON.stringify(ingestuurd));
+    ingestuurd.length === 4 && ingestuurd[1][4] === 5 && ingestuurd[2][4] === 4 && ingestuurd[3][4] === 1 && ingestuurd.slice(1).every((r) => r[2].endsWith('.xlsx') && r[3].startsWith('https://')), JSON.stringify(ingestuurd));
 
   // 12. Het Excel-bestand zelf
   const xlsxPad = path.join(WERKMAP, 'eerste.xlsx');
