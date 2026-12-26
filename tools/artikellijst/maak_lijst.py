@@ -28,6 +28,10 @@ Weglaten wat niet geteld wordt:
                            artikel (330ML) met dezelfde naam ook bestaat
   --weggelaten             Excel met wat is weggelaten en welke verpakkingen blijven
 
+Of juist houden, maar duidelijk maken wat geteld wordt:
+  --markeer-verpakkingen   diezelfde trays en dozen blijven in de lijst; de app vraagt daar
+                           "Hoeveel verpakkingen?" in plaats van "Hoeveel stuks?"
+
 Trays en dozen die de app apart moet behandelen (--verpakkingen, csv met puntkomma's):
 
   artikelnummer;per_verpakking;telt_als;keer
@@ -334,6 +338,8 @@ def main():
                    help="bij --verkocht: artikelen die vanaf deze datum zijn aangemaakt blijven ook zonder verkoop")
     p.add_argument("--zonder-verpakkingen", action="store_true",
                    help="trays, dozen en multipacks weglaten waarvan het losse artikel ook bestaat")
+    p.add_argument("--markeer-verpakkingen", action="store_true",
+                   help="trays, dozen en multipacks waarvan het losse artikel ook bestaat blijven, maar de app vraagt daar om verpakkingen")
     p.add_argument("--weggelaten", help="Excel met wat is weggelaten, en de verpakkingen die zijn gebleven")
     p.add_argument("--verpakkingen", help="csv met trays en dozen die de app apart moet behandelen (zie hierboven)")
     a = p.parse_args()
@@ -374,6 +380,12 @@ def main():
     # Wat in --verpakkingen staat blijft altijd, net als het artikel waar een doos naar verwijst.
     apart = lees_verpakkingen(a.verpakkingen, gekozen) if a.verpakkingen else {}
     weg_pak -= set(apart) | {str(e["als"]) for e in apart.values() if "als" in e}
+    if a.markeer_verpakkingen:
+        if a.zonder_verpakkingen:
+            p.error("--markeer-verpakkingen en --zonder-verpakkingen gaan niet samen")
+        for r, per, oordeel, _ in koppels:
+            if oordeel == "zeker":
+                apart.setdefault(r["Nummer"], {"per": per})
     gekozen = [r for r in gekozen if r["Nummer"] not in weg_pak]
 
     # Alleen wat verkocht is. Een losse fles telt als verkocht wanneer zijn (weggelaten) tray verkocht is.
